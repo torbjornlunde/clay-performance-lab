@@ -19,6 +19,7 @@ const mockedRequire = id => {
   if (id === "react") return { useMemo: fn => fn(), useEffect: fn => effects.push(fn), useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = typeof initial === "function" ? initial() : initial; return [states[slot], value => { states[slot] = typeof value === "function" ? value(states[slot]) : value; }]; } };
   if (id === "next/navigation") return { useRouter: () => ({ push(url) { destinations.push(url); } }) };
   if (id === "next/link") return { __esModule: true, default: ({ href, children, ...props }) => require("react").createElement("a", { href, ...props }, children) };
+  if (id === "@/lib/results/metrics") return transpileFile("lib/results/metrics.ts", require);
   if (id === "@/lib/disciplines") return disciplines;
   if (id === "@/lib/analysis/stats") return stats;
   if (id === "@/lib/analysis/coachReportEvidence") return { normalizeDisciplineGroup: normalizer };

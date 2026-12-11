@@ -1,0 +1,1100 @@
+[
+  {
+    "session_id": "fixture-15",
+    "course_number": 1,
+    "target_number": 4,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Target difficulty",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 1,
+    "target_number": 4,
+    "missed_target": "Second target in pair",
+    "where_miss": "In front",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 1,
+    "target_number": 4,
+    "missed_target": "Second target in pair",
+    "where_miss": "Behind",
+    "main_reason": "Tactical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 2,
+    "target_number": 4,
+    "missed_target": "Second target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 2,
+    "target_number": 4,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 3,
+    "target_number": 4,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 3,
+    "target_number": 4,
+    "missed_target": "Second target in pair",
+    "where_miss": "Behind",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-15",
+    "course_number": 4,
+    "target_number": 2,
+    "missed_target": "Single target",
+    "where_miss": "Not sure",
+    "main_reason": "Fatigue",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 6,
+    "target_number": 3,
+    "missed_target": "Second target in pair",
+    "where_miss": "Over",
+    "main_reason": "Target difficulty",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 6,
+    "target_number": 3,
+    "missed_target": "First target in pair",
+    "where_miss": "Behind",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 4,
+    "target_number": 2,
+    "missed_target": "Second target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 4,
+    "target_number": 2,
+    "missed_target": "Both targets in pair",
+    "where_miss": "Behind",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 5,
+    "target_number": 2,
+    "missed_target": "Second target in pair",
+    "where_miss": "Over",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 5,
+    "target_number": 2,
+    "missed_target": "Second target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-14",
+    "course_number": 5,
+    "target_number": 2,
+    "missed_target": "Second target in pair",
+    "where_miss": "Over",
+    "main_reason": "Tactical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 2,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 3,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 4,
+    "target_number": 9,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 4,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 6,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 6,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 6,
+    "target_number": 9,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 6,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 8,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 8,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 8,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 9,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 9,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 10,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 10,
+    "target_number": 7,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-13",
+    "course_number": 1,
+    "target_number": 9,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Technical",
+    "target_read": "Normal"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 1,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 3,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 9,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 4,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 6,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 6,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 7,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 7,
+    "target_number": 7,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 7,
+    "target_number": 9,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 8,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 8,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 10,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 10,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 10,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-12",
+    "course_number": 10,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 2,
+    "target_number": 3,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 2,
+    "target_number": 3,
+    "missed_target": "Second target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 3,
+    "target_number": 1,
+    "missed_target": "Second target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 4,
+    "target_number": 1,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 4,
+    "target_number": 2,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 4,
+    "target_number": 3,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 4,
+    "target_number": 4,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 4,
+    "target_number": 5,
+    "missed_target": "First target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-11",
+    "course_number": 5,
+    "target_number": 5,
+    "missed_target": "Second target in pair",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 1,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 1,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 1,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 2,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 2,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 5,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-10",
+    "course_number": 5,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 2,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 2,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 2,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 2,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 2,
+    "target_number": 7,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 4,
+    "target_number": 7,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 4,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-8",
+    "course_number": 5,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 1,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 1,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 1,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 2,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 2,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 2,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 2,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 2,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 2,
+    "target_number": 10,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 3,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 3,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 4,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 5,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 5,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 5,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-6",
+    "course_number": 5,
+    "target_number": 9,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 1,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 2,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 2,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 2,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 3,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 4,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 5,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 6,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 6,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 7,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 7,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 8,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 9,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 9,
+    "target_number": 2,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 9,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 9,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 9,
+    "target_number": 7,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 9,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 10,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 11,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 12,
+    "target_number": 1,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 12,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 12,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 13,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 14,
+    "target_number": 6,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 15,
+    "target_number": 3,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 15,
+    "target_number": 4,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 15,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 15,
+    "target_number": 7,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 15,
+    "target_number": 8,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  },
+  {
+    "session_id": "fixture-7",
+    "course_number": 16,
+    "target_number": 5,
+    "missed_target": "Unknown",
+    "where_miss": "Not sure",
+    "main_reason": "Unknown",
+    "target_read": "Unknown"
+  }
+]

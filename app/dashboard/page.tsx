@@ -1,5 +1,7 @@
 "use client";
 
+import { resultScore, winnerPercentage } from "@/lib/results/metrics";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -89,22 +91,11 @@ function missCountFor(session: Row, missCounts: Record<string, number>) {
 }
 
 function scoreUsed(session: Row, missCounts: Record<string, number>) {
-  const score = isUsableNumber(session.own_score) ? session.own_score : session.calculated_score;
-  if (isUsableNumber(score) && score >= 0 && (!isUsableNumber(session.total_targets) || score <= session.total_targets)) return score;
-  // A possibly incomplete miss log cannot establish the final score.
-  return null;
+  return resultScore(session);
 }
 
 function performancePercentage(session: Row, missCounts: Record<string, number>) {
-  const score = scoreUsed(session, missCounts);
-  if (
-    !isUsableNumber(score) ||
-    !isUsableNumber(session.winning_score) ||
-    session.winning_score <= 0
-  ) {
-    return null;
-  }
-  return (score / session.winning_score) * 100;
+  return winnerPercentage(session);
 }
 
 function hasScoreContext(session: Row) {
