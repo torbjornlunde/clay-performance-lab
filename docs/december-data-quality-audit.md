@@ -27,7 +27,7 @@ Public source pages were fetched for the named events. The Romjuls page explicit
 - Finish the common metrics engine across all views; structured source metadata and technical/user note separation; XLSX native date and percent formatting.
 - Complete Lab Insights exposure-denominator and representativeness changes across the full pipeline, not only deterministic session analysis.
 - Confirm test/demo exclusion and model field relevance; complete privacy, large-dataset and RLS tests.
-- Authenticated browser testing is blocked at /login in the available browser. Native Numbers/Excel/Sheets compatibility has not been tested.
+- Authenticated browser access succeeded after secure sign-in. Dashboard and Performance were inspected; production showed 62 results versus 61 activity records because URL-only grouping suppressed a distinct session. ID-only counting is now covered by tests. Full import/save/export interaction tests remain pending. Native Numbers/Excel/Sheets compatibility has not been tested.
 - Full regression suite must be rerun after the final analysis changes. Earlier broad run exposed the expected Session ID column test change, subsequently updated.
 
 What's new entry v1.12.26 is provisional until shipped. No social post is part of this work.

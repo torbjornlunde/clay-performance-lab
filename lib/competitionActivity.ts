@@ -81,15 +81,13 @@ function normalizedLeirdueUrl(session: CompetitionActivitySession) {
 }
 
 function canonicalCompetitionSessions(sessions: CompetitionActivitySession[]) {
-  const byLeirdueUrl = new Set<string>();
+  const seenIds = new Set<string>();
   const rows: CompetitionActivitySession[] = [];
   for (const session of sessions) {
-    if (session.session_type !== "Competition") continue;
-    const leirdueUrl = normalizedLeirdueUrl(session);
-    if (leirdueUrl) {
-      if (byLeirdueUrl.has(leirdueUrl)) continue;
-      byLeirdueUrl.add(leirdueUrl);
-    }
+    if (session.session_type !== "Competition" || seenIds.has(session.id)) continue;
+    // A result-list URL can be reused for several days or disciplines.
+    // Only the same canonical session ID proves a duplicate in this read model.
+    seenIds.add(session.id);
     rows.push(session);
   }
   return rows;
