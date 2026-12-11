@@ -212,9 +212,12 @@ export function buildDeterministicSessionAnalysis(input: {
   const postTargets = input.postTargets || [];
   const weightedMisses = totalMisses(input.misses);
   const totalTargets = input.scorecardImport?.reviewed_total_targets ?? input.session.total_targets ?? null;
-  const missTotal = input.scorecardImport?.reviewed_misses ?? weightedMisses;
-  const score = input.scorecardImport?.reviewed_hits ?? input.session.own_score ?? (typeof totalTargets === "number" ? scoreFromMisses(totalTargets, weightedMisses) : 0);
-  const currentPct = hitPct(score, totalTargets || 0);
+  const rawScore = input.scorecardImport?.reviewed_hits ?? input.session.own_score;
+  const score = typeof rawScore === "number" && Number.isFinite(rawScore) && rawScore >= 0 && (totalTargets === null || rawScore <= totalTargets) ? rawScore : null;
+  const calculatedMisses = score !== null && totalTargets !== null ? totalTargets - score : null;
+  const missTotal = input.scorecardImport?.reviewed_misses ?? calculatedMisses ?? weightedMisses;
+  const missLogCoverage = calculatedMisses === null ? "unknown" : weightedMisses === calculatedMisses ? "complete" : weightedMisses < calculatedMisses ? "partial" : "inconsistent";
+  const currentPct = score !== null ? hitPct(score, totalTargets || 0) : null;
   const findings: string[] = [];
   const missingData: string[] = [];
   const recommendations: Array<{title:string;evidence:string}> = [];
@@ -230,8 +233,8 @@ export function buildDeterministicSessionAnalysis(input: {
   }));
   const unitLabel = postTargetUnitLabel(input.session.discipline).toLowerCase();
 
-  findings.push(`Score: ${score}/${totalTargets}${currentPct === null ? "" : ` (${pct(currentPct)})`}.`);
-  findings.push(`Total misses: ${missTotal}.`);
+  findings.push(`Score: ${score ?? "unknown"}/${totalTargets ?? "unknown"}${currentPct === null ? "" : ` (${pct(currentPct)})`}.`);
+  findings.push(`Registered missed clays: ${weightedMisses}. Missed clays from final score: ${calculatedMisses ?? "unknown"}. Miss log coverage: ${missLogCoverage}.`);
 
   const expanded = input.misses.map(m => expandMissToClayAtoms(m, postTargets));
   const unique = uniqueClayAtoms(expanded);
@@ -332,14 +335,14 @@ export function buildDeterministicSessionAnalysis(input: {
   if (trainingComparison.sampleSize < ANALYSIS_THRESHOLDS.smallSample) missingData.push("Too few earlier Training sessions for a high-confidence comparison.");
 
   let winningScore = null as null | { pointsBehind: number; percentageOfWinning: number; message: string };
-  if (typeof input.session.winning_score === "number" && input.session.winning_score > 0) {
+  if (score !== null && typeof input.session.winning_score === "number" && input.session.winning_score > 0) {
     const pointsBehind = input.session.winning_score - score;
     const percentageOfWinning = (score / input.session.winning_score) * 100;
     winningScore = { pointsBehind, percentageOfWinning, message: `${pointsBehind} points behind winning score; ${pct(percentageOfWinning)} of winning score.` };
   } else missingData.push("Winning score is missing, so points behind the winner cannot be shown.");
 
   return {
-    summary: { score, totalTargets, hitPercentage: currentPct, misses: missTotal, mappedMisses: mappedCount, ambiguousMisses: ambiguousClayCount, duplicateMappedMisses: unique.duplicateCount, inconsistentMapping },
+    summary: { score, totalTargets, registeredMisses: weightedMisses, calculatedMisses, missLogCoverage, hitPercentage: currentPct, misses: missTotal, mappedMisses: mappedCount, ambiguousMisses: ambiguousClayCount, duplicateMappedMisses: unique.duplicateCount, inconsistentMapping },
     findings,
     competitionComparison,
     trainingComparison,

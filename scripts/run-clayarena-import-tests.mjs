@@ -19,13 +19,13 @@ assert.equal(sporting.totalTargets, 100);
 
 const compak = parseClayArenaResults(page({ title: "Compak Cup", discipline: "Compak Sporting", rows: "<tr><td>1</td><td>7</td><td>Jo Smith</td><td>NO</td><td>A</td><td>25</td><td>24</td><td>0</td><td>0</td><td>49</td><td>50</td></tr>" }), url, "Jo Smith")[0];
 assert.equal(compak.discipline, "Compak Sporting");
-assert.deepEqual(compak.seriesScores, [25, 24], "zero/unshot columns are omitted");
+assert.deepEqual(compak.seriesScores, [25, 24, 0, 0], "explicit zero values are preserved without assuming whether rounds were shot");
 
 const actualResults = readFileSync("scripts/fixtures/clayarena/public-results.html", "utf8");
 const actualDetail = readFileSync("scripts/fixtures/clayarena/public-competition-detail.html", "utf8");
 const actual = parseClayArenaResults(actualResults, url, "Jane Shooter", actualDetail)[0];
 assert.equal(actual.competition, "Nordic Sporting Open", "the Results heading and decorated social title are not used");
-assert.deepEqual(actual.seriesScores, [23, 24, 22], "numeric round headers are parsed and zero/unshot rounds omitted");
+assert.deepEqual(actual.seriesScores, [23, 24, 22, 0], "numeric round headers preserve explicit zero values");
 assert.equal(actual.date, "2026-09-18");
 assert.equal(actual.venue, "North Clay Ground");
 assert.equal(actual.totalTargets, 200);
