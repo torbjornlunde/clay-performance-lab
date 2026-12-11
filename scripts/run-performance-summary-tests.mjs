@@ -114,6 +114,10 @@ assert.equal(winner.count, 4, 'winner-gap calculations use competition results w
 assert.equal(winner.bestGap, 8, 'best gap is smallest target gap');
 assert.equal(winner.latestGap, 8, 'latest gap uses newest valid result');
 
+assert.equal(mod.averageScorePercentage([{ id: 'unknown-winner', date: '2026-01-01', dataType: 'competition', score: 82, maxScore: 100 }]), null, 'hit rate never substitutes for missing competition winner');
+assert.equal(mod.averageScorePercentage([{ id: 'invalid', date: '2026-01-01', dataType: 'training', score: 82, maxScore: 25 }]), null, 'impossible results excluded');
+assert.equal(allTypeTrend.best, null, 'mixed competition and training have no shared best metric');
+
 rmSync('.performance-test-build', { recursive: true, force: true });
 rmSync('.performance-test-tsconfig.json', { force: true });
 console.log('performance summary tests passed');

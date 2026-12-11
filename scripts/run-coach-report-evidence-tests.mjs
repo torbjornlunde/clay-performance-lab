@@ -6,14 +6,14 @@ const { buildCoachReportEvidence } = await import('../.coach-report-evidence-tes
 const { buildPeriodCoachReport } = await import('../.coach-report-evidence-test-build/analysis/coachReportPeriod.js');
 
 const sessions = [
-  { id: 't1', name: 'Prep training', session_type: 'Training', own_score: 23, total_targets: 25, competition_date: '2026-07-01', shooting_ground: 'Home' },
-  { id: 'c1', name: 'Late fade cup', session_type: 'Competition', own_score: 38, total_targets: 50, competition_date: '2026-07-10', shooting_ground: 'Away' },
-  { id: 'c2', name: 'Early wobble final', session_type: 'Competition', own_score: 40, total_targets: 50, competition_date: '2026-07-12' },
-  { id: 't2', name: 'Score only', session_type: 'Training', own_score: 20, total_targets: 25, competition_date: '2026-06-01' },
+  { id: 't1', name: 'Prep training', session_type: 'Training', post_count:1, targets_per_post:25, own_score: 23, total_targets: 25, competition_date: '2026-07-01', discipline:'Compak Sporting', shooting_ground: 'Home' },
+  { id: 'c1', name: 'Late fade cup', session_type: 'Competition', post_count:5, targets_per_post:10, own_score: 38, total_targets: 50, competition_date: '2026-07-10', discipline:'Compak Sporting', shooting_ground: 'Away' },
+  { id: 'c2', name: 'Early wobble final', discipline:'Compak Sporting', session_type: 'Competition', post_count:5, targets_per_post:10, own_score: 40, total_targets: 50, competition_date: '2026-07-12' },
+  { id: 't2', name: 'Score only', discipline:'Compak Sporting', session_type: 'Training', own_score: 20, total_targets: 25, competition_date: '2026-06-01' },
 ];
 const missesBySession = {
   t1: [{ course_number: 1, target_position: 21, target_number: 21, main_reason: 'Behind' }, { course_number: 1, target_position: 22, target_number: 22, main_reason: 'Technical' }],
-  c1: [{ course_number: 1, target_position: 41, target_number: 41, main_reason: 'Behind' }, { course_number: 1, target_position: 45, target_number: 45, main_reason: 'Behind' }, { course_number: 1, target_position: 49, target_number: 49, main_reason: 'Technical' }],
+  c1: [{ course_number: 5, target_position: 1, target_number: 1, main_reason: 'Behind' }, { course_number: 5, target_position: 5, target_number: 5, main_reason: 'Behind' }, { course_number: 5, target_position: 9, target_number: 9, main_reason: 'Technical' }],
   c2: [{ course_number: 1, target_position: 1, target_number: 1, main_reason: 'Low' }, { course_number: 1, target_position: 2, target_number: 2, main_reason: 'Low' }, { course_number: 1, target_position: 3, target_number: 3, main_reason: 'Low' }],
 };
 const privateNotesBySession = {
@@ -87,7 +87,7 @@ assert.match(evidence.startMiddleEndMissDistribution.interpretation, /cannot be 
 assert.equal(evidence.confidence.level, 'Limited', 'confidence degrades for one final-score-only session');
 const reasonOnlySessions = sessions.slice(0, 2).map((session, index) => ({ ...session, id: `reason-${index}` }));
 const reasonOnlyEvidence = buildCoachReportEvidence({ sessions: reasonOnlySessions, missesBySession: { 'reason-0': [{ main_reason: 'Behind' }], 'reason-1': [{ where_miss: 'Low' }] }, privateNotesBySession: { 'reason-0': [{ id: 'r0', updated_at: '2026-07-01', context_tags: ['tired'] }], 'reason-1': [{ id: 'r1', updated_at: '2026-07-10', context_tags: ['tired'] }] }, includeNotesContext: true });
-assert.equal(reasonOnlyEvidence.sessionsWithDetailedMissRows.length, 2, 'specific reasons remain detailed miss evidence');
+assert.equal(reasonOnlyEvidence.sessionsWithDetailedMissRows.length, 1, 'a miss location is not a documented cause');
 assert.equal(reasonOnlyEvidence.sessionsWithUsableTargetPositions.length, 0, 'reason-only misses are not counted as mapped positions');
 assert.equal(reasonOnlyEvidence.confidence.level, 'Medium', 'recurring self-report and detailed reasons without positions cannot produce Higher confidence');
 assert(!reasonOnlyEvidence.confidence.reasons.some((reason) => /mapped target/.test(reason)), 'confidence does not describe reason-only misses as mapped positions');
@@ -107,3 +107,9 @@ assert.equal(fitascPattern.sessionCount, 2, 'distinct IDs count even when names 
 assert.equal(fitascPattern.sourceSessions.length, 2);
 assert.equal(distinct.repeatedMissCategories.find((item) => item.discipline === 'Compak Sporting').sessionCount, 1);
 assert.match(distinct.repeatedMissCategories.find((item) => item.discipline === 'Compak Sporting').likelyMeaning, /within one.*not established/);
+
+const localPositions=buildCoachReportEvidence({sessions:[{id:'local',session_type:'Competition',own_score:23,total_targets:25}],missesBySession:{local:[{course_number:1,target_position:1,missed_target:'Both targets in pair'}]}});
+assert.equal(localPositions.startMiddleEndMissDistribution.unknown,2,'post-local positions have no inferred global phase; both missed clays count');
+assert.equal(localPositions.missCoverage.registeredMissedClays,2);
+assert.equal(localPositions.missCoverage.registeredMissRows,1);
+assert.notEqual(evidence.confidence.level,'Higher','partial miss logs cannot produce Higher confidence');

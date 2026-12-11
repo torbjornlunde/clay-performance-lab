@@ -924,7 +924,7 @@ function isRegistrationOnlyText(text: string) {
 function seriesSumConsistent(seriesScores: number[], score?: number | null) {
   if (score === null || score === undefined) return false;
   const sum = seriesScores.reduce((total, value) => total + value, 0);
-  return Math.abs(sum - score) <= 1;
+  return sum === score;
 }
 
 function totalTargetsFromSeriesScores(seriesScores: number[], score?: number | null, rowText = "") {
@@ -972,12 +972,6 @@ function extractLikelyTotalTargets(text: string, score?: number | null, seriesSc
     if (inferredFromSeries !== null) return inferredFromSeries;
   }
 
-  const normalized = normalizeText(text);
-  if (normalized.length < 220) {
-    const standalone = Array.from(normalized.matchAll(/\b(25|50|75|100|125|130|150|175|200)\b/g)).map((match) => Number(match[1]));
-    const plausible = standalone.filter((total) => !score || total >= score);
-    if (plausible.length > 0) return plausible[0];
-  }
   return null;
 }
 
@@ -1404,9 +1398,13 @@ function parseCompetitorRow(rowText: string, year: number, totalTargets: number 
   const nameIndex = normalizedShooter ? normalizedRow.indexOf(normalizedShooter) : -1;
   const foldedIndex = foldedShooter ? foldedRow.indexOf(foldedShooter) : -1;
   const searchable = shooterName ? rowText.slice(Math.max(0, nameIndex >= 0 ? nameIndex : foldedIndex >= 0 ? foldedIndex : 0)) : rowText;
-  const numbers = extractScoreNumbers(searchable).filter((value) => value <= 250);
+  // Table positions before the name are identity metadata, never series scores.
+  const cells = searchable.split("|").map((cell) => cell.trim());
+  const nameCell = cells.findIndex(cellLooksLikeShooterName);
+  const scoreText = nameCell >= 0 ? cells.slice(nameCell + 1).join(" | ") : searchable;
+  const numbers = extractScoreNumbers(scoreText).filter((value) => value <= 250);
   if (numbers.length === 0) return null;
-  const possibleScores = totalTargets ? numbers.filter((value) => value <= totalTargets) : numbers.filter((value) => value <= 200);
+  const possibleScores = numbers; // Preserve contradictions for validation; never replace an impossible final score with a smaller series.
   const total = possibleScores.at(-1) ?? null;
   if (total === null) return null;
   const totalIndex = numbers.lastIndexOf(total);
@@ -3131,7 +3129,8 @@ export function parseLeirdueSharedResultListHtml(input: { html: string; url: str
     return parsed ? { ...parsed, cells: row.cells } : null;
   }).filter((row): row is ParsedRow => Boolean(row));
   const winningScore = parsedRows.reduce<number | null>((max, row) => row.total === null ? max : Math.max(max ?? row.total, row.total), null);
-  const totalTargets = initialTotalTargets ?? winningScore;
+  const inferredLengths = parsedRows.map((row) => inferTotalTargets(eventTitle, row.text, row.total, winningScore, row.seriesScores)?.totalTargets).filter((value): value is number => value !== undefined);
+  const totalTargets = initialTotalTargets ?? (inferredLengths.length > 0 && inferredLengths.every((value) => value === inferredLengths[0]) ? inferredLengths[0] : null);
   const shootingGroundResult = extractShootingGround(eventTitle, lines.slice(0, 25).join("\n"));
 
   return parsedRows.map((row, index) => {
@@ -3156,6 +3155,7 @@ export function parseLeirdueSharedResultListHtml(input: { html: string; url: str
       listTitle,
       notes: [
         ...discipline.notes,
+        ...(!initialTotalTargets && totalTargets ? ["totalTargetsSource=seriesPattern; inferenceConfidence=medium."] : []),
         `Shared ingestion parsed row: ${row.text}`,
         ids.stevneId ? `stevne_id=${ids.stevneId}` : "Could not detect stevne_id.",
         ids.listeId ? `liste_id=${ids.listeId}` : "Could not detect liste_id.",
@@ -3236,7 +3236,8 @@ export async function parseLeirdueManualResultLink(input: { url: string; year?: 
       return parsed ? { ...parsed, cells: row.cells } : null;
     }).filter((row): row is ParsedRow => Boolean(row));
     const winningScore = parsedRows.reduce<number | null>((max, row) => row.total === null ? max : Math.max(max ?? row.total, row.total), null);
-    const totalTargets = initialTotalTargets ?? winningScore;
+    const inferredLengths = parsedRows.map((row) => inferTotalTargets(eventTitle, row.text, row.total, winningScore, row.seriesScores)?.totalTargets).filter((value): value is number => value !== undefined);
+  const totalTargets = initialTotalTargets ?? (inferredLengths.length > 0 && inferredLengths.every((value) => value === inferredLengths[0]) ? inferredLengths[0] : null);
     const shootingGroundResult = extractShootingGround(eventTitle, lines.slice(0, 25).join("\n"));
     const listChoices = ids.listeId ? [] : manualListChoicesFromHtml(html, url);
     const candidates = parsedRows.map((row, index) => {

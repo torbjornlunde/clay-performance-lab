@@ -34,7 +34,7 @@ assert.match(editPage, /upgraded_session_id[\s\S]*router\.replace\(`\/sessions\/
 
 assert.match(statsPage, /\.eq\("source_type", "simple_training"\)\s+\.is\("upgraded_session_id", null\)/, 'Performance queries exclude upgraded simple logs');
 assert.match(dashboardPage, /\.eq\("source_type", "simple_training"\)\s+\.is\("upgraded_session_id", null\)/, 'Dashboard simple-log list excludes upgraded simple logs');
-assert.match(statsPage, /const missCount = missCounts\[session\.id\] \|\| 0;\s+const score = isUsableNumber\(session\.own_score\) \? session\.own_score : missCount > 0 \? scoreFromMisses/, 'Training sessions derive scores from misses only when miss evidence exists');
+assert.match(statsPage, /const score = resultScore\(session\)/, 'Training uses the validated recorded score; partial miss evidence does not establish a final score');
 assert.match(statsPage, /hits: isUsableNumber\(score\) \? score : null/, 'Training volume keeps hits unknown when score is unknown');
 assert.match(statsPage, /return isUsableNumber\(score\) \? \{ id: session\.id[\s\S]*dataType: "training"/, 'Training Performance rows require a known score');
 assert.match(statsPage, /setVolumeLogs\(\[[\s\S]*trainingSessionToVolumeLog/, 'detailed Training sessions still count toward training volume');

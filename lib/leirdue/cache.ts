@@ -584,18 +584,8 @@ function sharedRowDerivedScoreAndTargets(row: SharedResultRow) {
     const trustedSeries = trustedSeriesFor(storedTotal);
     return { score, totalTargets: storedTotal, seriesScores: trustedSeries, evidence: evidenceFor(trustedSeries, "stored score/target columns") };
   }
-  const nextSupportedTotal = supportedTargetTotals.find((targetTotal) => score <= targetTotal);
-  const trustedSeriesForNextTotal = nextSupportedTotal === undefined ? [] as number[] : trustedSeriesFor(nextSupportedTotal);
-  const canRepairNearProgrammeTotal = nextSupportedTotal !== undefined && Math.abs(nextSupportedTotal - storedTotal) <= 6 && (nextSupportedTotal <= 100 || trustedSeriesForNextTotal.length >= 2);
-  if (canRepairNearProgrammeTotal) {
-    const trustedSeries = trustedSeriesForNextTotal;
-    return {
-      score,
-      totalTargets: nextSupportedTotal,
-      seriesScores: trustedSeries,
-      evidence: evidenceFor(trustedSeries, `stored shooter score with corrected programme target total ${storedTotal}->${nextSupportedTotal}`),
-    };
-  }
+  // Proximity to a conventional programme length is not source evidence.
+  // Preserve the stored value for review rather than silently rounding it up.
   const nonStandardSeriesSum = numericCells.reduce((total, value) => total + value, 0);
   const nonStandardTargetSupportedBySeries = numericCells.length >= 2 && numericCells.length <= 20 && numericCells.every((value) => value >= 0 && value <= 25) && nonStandardSeriesSum === score && storedTotal >= score && storedTotal <= 250;
   if (nonStandardTargetSupportedBySeries) {
@@ -614,7 +604,7 @@ function sharedRowHasNonReviewableEvidence(row: SharedResultRow) {
   if (/\b\d{1,3}(?:[,.]\d+)?\s*%/.test(text) || /(prosent|percentage)/.test(text)) return true;
   if (/(ranking|cup sammenlagt|sammenlagt premiering|klasseføring|klasseforing|sesong|season|multieventsummary|cupsummary)/i.test(text)) return true;
   const derived = sharedRowDerivedScoreAndTargets(row);
-  if (derived.score === null || derived.totalTargets === null || derived.score <= 0 || derived.totalTargets <= 0 || derived.score > derived.totalTargets) return true;
+  if (derived.score === null || derived.totalTargets === null || derived.score < 0 || derived.totalTargets <= 0 || derived.score > derived.totalTargets) return true;
   const supportedTargetTotals = new Set([25, 50, 75, 100, 125, 150, 200]);
   if (!supportedTargetTotals.has(derived.totalTargets) && !/non-standard target total/.test(derived.evidence)) return true;
   return false;
@@ -622,6 +612,8 @@ function sharedRowHasNonReviewableEvidence(row: SharedResultRow) {
 
 function effectiveSharedValidationStatus(row: SharedResultRow): SharedResultRow["validation_status"] {
   if ((row.validation_status === "valid" || row.validation_status === "needs_review") && sharedRowHasNonReviewableEvidence(row)) return "invalid";
+  const derived = sharedRowDerivedScoreAndTargets(row);
+  if (row.validation_status === "valid" && (derived.totalTargets !== row.total_targets || derived.totalTargets === row.winning_score)) return "needs_review";
   return row.validation_status;
 }
 

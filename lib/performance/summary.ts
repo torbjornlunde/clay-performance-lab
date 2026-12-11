@@ -1,3 +1,5 @@
+import { hitPercentage, winnerPercentage } from "../results/metrics";
+
 export type PerformanceDataType = "competition" | "training" | "all";
 export type PerformancePeriod = "30d" | "90d" | "season" | "12m" | "all";
 
@@ -63,13 +65,14 @@ export function filterPerformanceResults(results: PerformanceResult[], filters: 
   });
 }
 
+export function performanceResultPercentage(result: PerformanceResult) {
+  const numbers = { own_score: result.score, total_targets: result.maxScore, winning_score: result.winningScore };
+  return result.dataType === "competition" ? winnerPercentage(numbers) : hitPercentage(numbers);
+}
+
 export function averageScorePercentage(results: PerformanceResult[]) {
-  const percentages = results.map((result) => {
-    if (result.dataType === "competition" && typeof result.winningScore === "number" && result.winningScore > 0) return (result.score / result.winningScore) * 100;
-    if (typeof result.maxScore === "number" && result.maxScore > 0) return (result.score / result.maxScore) * 100;
-    return null;
-  }).filter((value): value is number => value !== null && Number.isFinite(value));
-  return percentages.length === 0 ? null : percentages.reduce((sum, value) => sum + value, 0) / percentages.length;
+  const percentages = results.map(performanceResultPercentage).filter((value): value is number => value !== null);
+  return percentages.length ? percentages.reduce((sum, value) => sum + value, 0) / percentages.length : null;
 }
 
 export function calculateTrend(currentAverage: number | null, previousAverage: number | null, threshold = 1.5) {
@@ -107,7 +110,7 @@ function areComparableDataTypes(currentResults: PerformanceResult[], previousRes
 export function calculatePerformanceSummary(allResults: PerformanceResult[], filteredResults: PerformanceResult[], filters: { discipline?: string; period: PerformancePeriod; type: PerformanceDataType; today?: Date }) {
   const count = filteredResults.length;
   const currentAverage = filters.type === "all" ? averageForSemanticallyComparableResults(filteredResults) : averageScorePercentage(filteredResults);
-  const best = filteredResults.reduce<number | null>((bestValue, result) => {
+  const best = semanticDataTypes(filteredResults).size > 1 ? null : filteredResults.reduce<number | null>((bestValue, result) => {
     const value = averageScorePercentage([result]);
     return value === null ? bestValue : bestValue === null ? value : Math.max(bestValue, value);
   }, null);
@@ -118,11 +121,11 @@ export function calculatePerformanceSummary(allResults: PerformanceResult[], fil
       const previousRows = sorted.slice(0, half);
       const latestRows = sorted.slice(half);
       if (filters.type === "all" && !areComparableDataTypes(latestRows, previousRows)) {
-        return { recentAverage: averageForSemanticallyComparableResults(latestRows), best, count, confidence: calculateDataConfidence(count), trend: calculateTrend(null, null) };
+        return { recentAverage: averageForSemanticallyComparableResults(latestRows), best, count, confidence: calculateDataConfidence(filteredResults.filter(result => performanceResultPercentage(result) !== null).length), trend: calculateTrend(null, null) };
       }
       const previousAverage = filters.type === "all" ? averageForSemanticallyComparableResults(previousRows) : averageScorePercentage(previousRows);
       const latestAverage = filters.type === "all" ? averageForSemanticallyComparableResults(latestRows) : averageScorePercentage(latestRows);
-      return { recentAverage: latestAverage, best, count, confidence: calculateDataConfidence(count), trend: calculateTrend(latestAverage, previousAverage) };
+      return { recentAverage: latestAverage, best, count, confidence: calculateDataConfidence(filteredResults.filter(result => performanceResultPercentage(result) !== null).length), trend: calculateTrend(latestAverage, previousAverage) };
     }
   }
   const previous = getPreviousPeriodBounds(filters.period, filters.today || new Date());
@@ -139,7 +142,7 @@ export function calculatePerformanceSummary(allResults: PerformanceResult[], fil
       ? areComparableDataTypes(filteredResults, previousRows) ? averageForSemanticallyComparableResults(previousRows) : null
       : averageScorePercentage(previousRows)
     : null;
-  return { recentAverage: currentAverage, best, count, confidence: calculateDataConfidence(count), trend: calculateTrend(currentAverage, previousAverage) };
+  return { recentAverage: currentAverage, best, count, confidence: calculateDataConfidence(filteredResults.filter(result => performanceResultPercentage(result) !== null).length), trend: calculateTrend(currentAverage, previousAverage) };
 }
 
 export type DisciplinePerformanceBreakdown = {

@@ -76,7 +76,7 @@ const pairSetup=[
 let expanded=a.expandMissToClayAtoms({course_number:1,target_number:1,missed_target:'Both targets in pair'}, pairSetup);
 assert.equal(expanded.atoms.length,2, 'manual Both targets row expands to two missed clays');
 result=a.buildDeterministicSessionAnalysis({session:{...baseSession,total_targets:4,post_count:2,targets_per_post:2,own_score:null},misses:[{course_number:1,target_number:1,missed_target:'Both targets in pair'}],postTargets:pairSetup,history:[]});
-assert.equal(result.summary.misses,2, 'fallback weighted misses count both targets'); assert.equal(result.summary.score,2, 'fallback score uses weighted misses');
+assert.equal(result.summary.misses,2, 'fallback weighted misses count both targets'); assert.equal(result.summary.score,null, 'partial weighted misses cannot establish the final score');
 result=a.buildDeterministicSessionAnalysis({session:{...baseSession,total_targets:3,post_count:3,targets_per_post:1},scorecardImport:{...imports,reviewed_total_targets:3,reviewed_hits:0,reviewed_misses:3,skipped_duplicates:1},misses:[{course_number:1,target_position:1,target_number:1,missed_target:'Single target'},{course_number:1,target_number:1,missed_target:'Both targets in pair'}],postTargets:pairSetup,history:[]});
 assert(result.summary.mappedMisses<=3, 'mapped findings never exceed reviewed_misses');
 result=a.buildDeterministicSessionAnalysis({session:{...baseSession,total_targets:4,post_count:2,targets_per_post:2},scorecardImport:{...imports,reviewed_total_targets:4,reviewed_hits:1,reviewed_misses:3},misses:[{course_number:1,target_position:1,target_number:1,missed_target:'Single target'},{course_number:1,target_number:1,missed_target:'Both targets in pair'},{course_number:2,target_position:1,target_number:1,missed_target:'Single target'}],postTargets:pairSetup,history:[]});
@@ -121,3 +121,11 @@ assert.match(page,/scorecardRawTextDetails/); assert.match(page,/#competition-co
 assert.match(analysisPage,/useSearchParams/); assert.match(analysisPage,/from\("private_session_notes"\)/, 'private notes are queried for session analysis'); assert.match(analysisPage,/Include private notes in analysis/, 'include-private-notes toggle exists'); assert.match(analysisPage,/setIncludePrivateNotes\(notes\.length > 0\)/, 'toggle defaults ON when notes exist'); assert.match(analysisPage,/hasPrivateNotes &&/, 'toggle appears only when notes exist'); assert.match(analysisPage,/includePrivateNotes/, 'toggle state controls analysis context'); assert.match(analysisPage,/Note text is not sent to analytics/, 'privacy helper text is shown'); assert.match(analysisPage,/hasReviewedPostScorecard/); assert.match(analysisPage,/analyzeMisses/); assert.match(analysisPage,/alreadyImported/); assert.match(analysisPage,/ownScoreUpdated/);
 assert.match(css,/scorecardRawText[\s\S]*overflow-wrap:\s*anywhere/); assert.match(css,/white-space:\s*pre-wrap/); assert.match(css,/word-break:\s*break-word/); assert.match(css,/var\(--text\)/);
 console.log('session analysis focused tests passed');
+const partial = a.buildDeterministicSessionAnalysis({session:{...baseSession,total_targets:150,own_score:131},misses:Array.from({length:8},()=>({missed_target:'First target in pair'})),postTargets:[],history:[]});
+assert.equal(partial.summary.calculatedMisses,19);
+assert.equal(partial.summary.registeredMisses,8);
+assert.equal(partial.summary.missLogCoverage,'partial');
+const unknown = a.buildDeterministicSessionAnalysis({session:{...baseSession,own_score:null},misses:[],postTargets:[],history:[]});
+assert.equal(unknown.summary.score,null,'missing score cannot be derived from an empty miss log');
+assert.equal(unknown.summary.hitPercentage,null);
+assert.equal(unknown.summary.missLogCoverage,'unknown');

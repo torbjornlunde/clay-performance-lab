@@ -1,12 +1,14 @@
 "use client";
 
+import { resultScore, winnerPercentage } from "@/lib/results/metrics";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { calculateRollingAverage, calculateRollingStdDev, DEFAULT_ROLLING_WINDOW_SIZE } from "@/lib/analysis/stats";
 import { countMissesBySession, scoreFromMisses } from "@/lib/misses/scoring";
 import { buildCompetitionActivitySummary } from "@/lib/competitionActivity";
-import { calculateDisciplineBreakdown, calculatePerformanceSummary, calculateWinnerContext, filterPerformanceResults, type DisciplinePerformanceBreakdown, type PerformanceDataType, type PerformancePeriod, type PerformanceResult } from "@/lib/performance/summary";
+import { performanceResultPercentage, calculateDisciplineBreakdown, calculatePerformanceSummary, calculateWinnerContext, filterPerformanceResults, type DisciplinePerformanceBreakdown, type PerformanceDataType, type PerformancePeriod, type PerformanceResult } from "@/lib/performance/summary";
 import { normalizeShootingGroundName, type UserShootingGround } from "@/lib/shootingGrounds/aliases";
 import { supabase } from "@/lib/supabase/client";
 
@@ -169,9 +171,7 @@ function formatGap(value: number | null) {
 }
 
 function percentageForPerformanceResult(result: PerformanceResult) {
-  if (result.dataType === "competition" && result.winningScore && result.winningScore > 0) return (result.score / result.winningScore) * 100;
-  if (result.dataType === "training" && result.maxScore && result.maxScore > 0) return (result.score / result.maxScore) * 100;
-  return null;
+  return performanceResultPercentage(result);
 }
 
 function recentFormLine(results: PerformanceResult[]) {
@@ -223,7 +223,7 @@ function simpleLogToVolumeLog(log: SimpleTrainingLog): TrainingVolumeLog {
 function trainingSessionToVolumeLog(session: SessionRow, missCounts: Record<string, number>): TrainingVolumeLog | null {
   if (session.session_type !== "Training" || !isUsableNumber(session.total_targets) || session.total_targets <= 0) return null;
   const missCount = missCounts[session.id] || 0;
-  const score = isUsableNumber(session.own_score) ? session.own_score : missCount > 0 ? scoreFromMisses(session.total_targets, missCount) : null;
+  const score = resultScore(session);
   return {
     date: session.competition_date || session.created_at.slice(0, 10),
     targets_fired: session.total_targets,
@@ -343,16 +343,13 @@ function chartBounds(percentages: number[]) {
 }
 
 function scoreUsed(session: SessionRow, missCounts: Record<string, number>) {
-  if (isUsableNumber(session.own_score)) return session.own_score;
-  if (isUsableNumber(session.calculated_score)) return session.calculated_score;
-  if (isUsableNumber(session.total_targets)) return scoreFromMisses(session.total_targets, missCounts[session.id] || 0);
-  return null;
+  return resultScore(session);
 }
 
 function percentageFor(session: SessionRow, missCounts: Record<string, number>) {
   const score = scoreUsed(session, missCounts);
-  if (!isUsableNumber(score) || !isUsableNumber(session.winning_score) || session.winning_score <= 0) return null;
-  return { score, percentage: (score / session.winning_score) * 100 };
+  const percentage = winnerPercentage(session);
+  return score === null || percentage === null ? null : { score, percentage };
 }
 
 function MetricCard({ label, value, helper }: { label: string; value: string; helper?: string }) {
@@ -597,7 +594,7 @@ export default function StatsPage() {
       .filter((session) => session.session_type === "Training" && isUsableNumber(session.total_targets) && session.total_targets > 0)
       .map((session): PerformanceResult | null => {
         const missCount = missCounts[session.id] || 0;
-        const score = isUsableNumber(session.own_score) ? session.own_score : missCount > 0 ? scoreFromMisses(session.total_targets!, missCount) : null;
+        const score = resultScore(session);
         return isUsableNumber(score) ? { id: session.id, date: session.competition_date || session.created_at, discipline: session.discipline || null, dataType: "training" as const, score, maxScore: session.total_targets } : null;
       })
       .filter((result): result is PerformanceResult => Boolean(result));

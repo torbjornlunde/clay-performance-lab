@@ -1,4 +1,5 @@
-import { scoreFromMisses, totalMisses } from "@/lib/misses/scoring";
+import { resultScore, resultQualityIssues, winnerPercentage, summarizeResults } from "../results/metrics";
+import { totalMisses } from "@/lib/misses/scoring";
 
 export type ExportSession = {
   id: string;
@@ -16,6 +17,10 @@ export type ExportSession = {
   leirdue_result_url?: string | null;
   shooting_ground?: string | null;
   notes?: string | null;
+  result_source_provider?: string | null;
+  result_source_url?: string | null;
+  result_source_competition_id?: string | null;
+  result_source_identity?: string | null;
 };
 
 export type ExportMiss = {
@@ -126,22 +131,21 @@ function missCountFor(sessionId: string, misses: ExportMiss[]) {
 }
 
 function scoreUsed(session: ExportSession, misses: ExportMiss[]) {
-  if (isUsableNumber(session.own_score)) return session.own_score;
-  if (isUsableNumber(session.calculated_score)) return session.calculated_score;
-  if (isUsableNumber(session.total_targets))
-    return scoreFromMisses(session.total_targets, missCountFor(session.id, misses));
-  return null;
+  return resultScore(session);
 }
 
 function performancePercentage(session: ExportSession, misses: ExportMiss[]) {
-  const score = scoreUsed(session, misses);
-  if (
-    !isUsableNumber(score) ||
-    !isUsableNumber(session.winning_score) ||
-    session.winning_score <= 0
-  )
-    return null;
-  return (score / session.winning_score) * 100;
+  return winnerPercentage(session);
+}
+
+// Older imports store named metadata in a combined notes field. Extract only
+// explicitly named fields and retain the complete original text for traceability.
+function importMetadata(session: ExportSession) {
+  const notes = session.notes || "";
+  const field = (name: string) => notes.match(new RegExp(`(?:^|\\. |\\n)${name}: ([^\\n]*?)(?=\\. [a-z_]+: |\\. Leirdue import: |$)`, "i"))?.[1]?.trim() || null;
+  const numeric = (name: string) => { const value = field(name); return value && /^\d+$/.test(value) ? Number(value) : null; };
+  const series = field("series_scores")?.split(",").map(value => /^\d+$/.test(value.trim()) ? Number(value.trim()) : null) || [];
+  return { source: session.result_source_provider || field("source"), sourceUrl: session.result_source_url || session.leirdue_result_url || field("source_url"), placement: numeric("placement"), shooterClass: field("shooter_class"), confidence: field("confidence"), importedAt: field("imported_at"), correctedFields: field("user_corrected_fields"), series, shootOff: numeric("shoot_off") };
 }
 
 function isResultOnly(session: ExportSession, misses: ExportMiss[]) {
@@ -162,37 +166,9 @@ function addSheet(
   workbook.sheets.push({ name, rows, headers });
 }
 
-function escapeXml(value: SheetValue) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function spreadsheetCell(value: SheetValue) {
-  const type = typeof value === "number" ? "Number" : "String";
-  return `<Cell><Data ss:Type="${type}">${escapeXml(value)}</Data></Cell>`;
-}
-
-function workbookToSpreadsheetXml(workbook: UserDataWorkbook) {
-  const worksheets = workbook.sheets
-    .map((sheet) => {
-      const headerRow = `<Row>${sheet.headers.map((header) => spreadsheetCell(header)).join("")}</Row>`;
-      const rows = sheet.rows
-        .map(
-          (row) =>
-            `<Row>${sheet.headers.map((header) => spreadsheetCell(row[header] ?? null)).join("")}</Row>`,
-        )
-        .join("");
-      return `<Worksheet ss:Name="${escapeXml(sheet.name)}"><Table>${headerRow}${rows}</Table></Worksheet>`;
-    })
-    .join("");
-
-  return `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${worksheets}</Workbook>`;
-}
-
 export function createUserDataWorkbook(input: ExportUserDataInput) {
+  const allowedIds = new Set(input.sessions.map(session=>session.id));
+  input = {...input, misses: input.misses.filter(row=>allowedIds.has(row.session_id)), courses: input.courses.filter(row=>allowedIds.has(row.session_id)), targetDefinitions: input.targetDefinitions.filter(row=>allowedIds.has(row.session_id)), postTargets: (input.postTargets || []).filter(row=>allowedIds.has(row.session_id))};
   const exportCreatedAt = input.exportCreatedAt || new Date();
   const workbook: UserDataWorkbook = { sheets: [] };
   const sessionsById = new Map(
@@ -203,7 +179,10 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     .sort((a, b) =>
       String(sessionDate(b)).localeCompare(String(sessionDate(a))),
     );
+  const maximumSeries = sortedSessions.reduce((maximum,session)=>Math.max(maximum,importMetadata(session).series.length),0);
+  const seriesHeaders = Array.from({length: maximumSeries}, (_,index)=>`Series ${index + 1}`);
   const performanceValues = sortedSessions
+    .filter((session) => session.session_type === "Competition")
     .map((session) => performancePercentage(session, input.misses))
     .filter((value): value is number => value !== null);
 
@@ -211,6 +190,8 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     workbook,
     "Sessions",
     sortedSessions.map((session) => ({
+      "Session ID": session.id,
+      "Data quality": resultQualityIssues(session).join(" ") || (session.total_targets == null ? "Target count unknown" : null),
       Date: sessionDate(session),
       Name: session.name,
       Discipline: session.discipline,
@@ -222,10 +203,23 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Winning score": session.winning_score ?? null,
       "Performance %": performancePercentage(session, input.misses),
       "Leirdue URL": session.leirdue_result_url || null,
+      "Source provider": importMetadata(session).source,
+      "Source URL": importMetadata(session).sourceUrl,
+      "Source competition ID": session.result_source_competition_id || null,
+      "Source identity": session.result_source_identity || null,
+      Placement: importMetadata(session).placement,
+      Class: importMetadata(session).shooterClass,
+      "Import confidence": importMetadata(session).confidence,
+      "Imported at": importMetadata(session).importedAt,
+      "User corrected fields": importMetadata(session).correctedFields,
+      "Shoot-off score": importMetadata(session).shootOff,
+      ...Object.fromEntries(seriesHeaders.map((header,index)=>[header,importMetadata(session).series[index] ?? null])),
       Notes: session.notes || null,
       "Created at": session.created_at,
     })),
     [
+      "Session ID",
+      "Data quality",
       "Date",
       "Name",
       "Discipline",
@@ -237,6 +231,9 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Winning score",
       "Performance %",
       "Leirdue URL",
+      "Source provider", "Source URL", "Source competition ID", "Source identity",
+      "Placement", "Class", "Import confidence", "Imported at", "User corrected fields", "Shoot-off score",
+      ...seriesHeaders,
       "Notes",
       "Created at",
     ],
@@ -248,6 +245,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     input.misses.map((miss) => {
       const session = sessionsById.get(miss.session_id);
       return {
+        "Session ID": miss.session_id,
         "Session name": session?.name || null,
         "Session date": session ? sessionDate(session) : null,
         Discipline: session?.discipline || null,
@@ -281,6 +279,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       };
     }),
     [
+      "Session ID",
       "Session name",
       "Session date",
       "Discipline",
@@ -316,7 +315,8 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     workbook,
     "Courses",
     input.courses.map((course) => ({
-      "Session name": sessionsById.get(course.session_id)?.name || null,
+      "Session ID": course.session_id,
+        "Session name": sessionsById.get(course.session_id)?.name || null,
       "Shooting ground":
         sessionsById.get(course.session_id)?.shooting_ground || null,
       "Course number": course.course_number,
@@ -327,6 +327,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Start plate": course.start_plate ?? null,
     })),
     [
+      "Session ID",
       "Session name",
       "Shooting ground",
       "Course number",
@@ -342,7 +343,8 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     workbook,
     "Target definitions",
     input.targetDefinitions.map((definition) => ({
-      "Session name": sessionsById.get(definition.session_id)?.name || null,
+      "Session ID": definition.session_id,
+        "Session name": sessionsById.get(definition.session_id)?.name || null,
       "Shooting ground":
         sessionsById.get(definition.session_id)?.shooting_ground || null,
       "Course number": definition.course_number,
@@ -356,6 +358,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       Notes: definition.notes || null,
     })),
     [
+      "Session ID",
       "Session name",
       "Shooting ground",
       "Course number",
@@ -374,7 +377,8 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     workbook,
     "Post targets",
     (input.postTargets || []).map((target) => ({
-      "Session name": sessionsById.get(target.session_id)?.name || null,
+      "Session ID": target.session_id,
+        "Session name": sessionsById.get(target.session_id)?.name || null,
       "Shooting ground":
         sessionsById.get(target.session_id)?.shooting_ground || null,
       "Post/Stand number": target.post_number,
@@ -392,6 +396,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       Notes: target.notes || null,
     })),
     [
+      "Session ID",
       "Session name",
       "Shooting ground",
       "Post/Stand number",
@@ -419,16 +424,14 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
         Metric: "Total competitions",
         Value: sortedSessions.filter(
           (session) =>
-            session.session_type === "Competition" &&
-            !isResultOnly(session, input.misses),
+            session.session_type === "Competition",
         ).length,
       },
       {
         Metric: "Total training sessions",
         Value: sortedSessions.filter(
           (session) =>
-            session.session_type !== "Competition" &&
-            !isResultOnly(session, input.misses),
+            session.session_type === "Training",
         ).length,
       },
       {
@@ -437,7 +440,12 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
           isResultOnly(session, input.misses),
         ).length,
       },
+      { Metric: "Total miss registrations", Value: input.misses.length },
       { Metric: "Total misses", Value: totalMisses(input.misses) },
+      { Metric: "Sessions with detailed miss registrations", Value: new Set(input.misses.map(miss => miss.session_id)).size },
+      { Metric: "Weighted hit % from valid recorded scores", Value: summarizeResults(sortedSessions).weightedHitPercentage },
+      { Metric: "Scores included in weighted hit %", Value: summarizeResults(sortedSessions).hitSampleSize },
+      { Metric: "Results included in winner-relative average", Value: performanceValues.length },
       {
         Metric: "Average performance % where winning score exists",
         Value: performanceValues.length
@@ -447,7 +455,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       },
       {
         Metric: "Best performance %",
-        Value: performanceValues.length ? Math.max(...performanceValues) : null,
+        Value: performanceValues.length ? performanceValues.reduce((best,value)=>Math.max(best,value), -Infinity) : null,
       },
       { Metric: "Export created at", Value: exportCreatedAt.toISOString() },
     ],
@@ -457,14 +465,12 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
   return workbook;
 }
 
-export function exportUserDataToExcel(
+export async function exportUserDataToExcel(
   input: ExportUserDataInput,
   filename: string,
 ) {
-  const workbookXml = workbookToSpreadsheetXml(createUserDataWorkbook(input));
-  const blob = new Blob([workbookXml], {
-    type: "application/vnd.ms-excel;charset=utf-8",
-  });
+  const bytes = await createUserDataXlsx(input);
+  const blob = new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -475,6 +481,35 @@ export function exportUserDataToExcel(
   URL.revokeObjectURL(url);
 }
 
+export async function createUserDataXlsx(input: ExportUserDataInput) {
+  const { default: ExcelJS } = await import("exceljs");
+  const data = createUserDataWorkbook(input);
+  const workbook = new ExcelJS.Workbook();
+  for (const sheet of data.sheets) {
+    const worksheet = workbook.addWorksheet(sheet.name);
+    worksheet.columns = sheet.headers.map((header) => ({ header, key: header, width: Math.min(48, Math.max(16, header.length + 3)) }));
+    for (const row of sheet.rows) {
+      const added = worksheet.addRow(sheet.headers.map((header) => {
+        const value = row[header] ?? null;
+        if (["Date", "Session date", "Created at", "Imported at"].includes(header) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) {
+          const date = new Date(value); if (Number.isFinite(date.getTime())) return date;
+        }
+        return header === "Performance %" && typeof value === "number" ? value / 100 : value;
+      }));
+      if (sheet.name === "Summary" && typeof row.Metric === "string" && row.Metric.includes("%") && typeof row.Value === "number") {
+        added.getCell(2).value = row.Value / 100; added.getCell(2).numFmt = "0.00%";
+      }
+    }
+    sheet.headers.forEach((header,index) => {
+      if (header === "Performance %") worksheet.getColumn(index+1).numFmt = "0.00%";
+      if (["Date", "Session date", "Created at", "Imported at"].includes(header)) worksheet.getColumn(index+1).numFmt = header === "Created at" ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
+    });
+    worksheet.views = [{ state: "frozen", ySplit: 1 }];
+    worksheet.getRow(1).font = { bold: true };
+  }
+  return workbook.xlsx.writeBuffer();
+}
+
 export function exportFileName(date = new Date()) {
-  return `clay-performance-lab-export-${date.toISOString().slice(0, 10)}.xls`;
+  return `clay-performance-lab-export-${date.toISOString().slice(0, 10)}.xlsx`;
 }

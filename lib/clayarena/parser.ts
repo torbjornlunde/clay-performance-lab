@@ -104,12 +104,13 @@ export function parseClayArenaResults(html: string, sourceUrl: string, profileNa
       const shooterName = cells[nameAt]?.trim();
       const score = parseScore(cells[scoreAt] || "");
       if (!shooterName || !score) continue;
-      const seriesScores = roundIndexes.map((i) => Number(cells[i])).filter((value) => Number.isFinite(value) && value > 0);
+      const seriesScores = roundIndexes.map((i) => cells[i]?.trim() ? Number(cells[i]) : NaN).filter((value) => Number.isFinite(value) && value >= 0);
       const placementValue = Number.parseInt(cells[index("place", "rank", "position")] || "", 10);
       const totalTargetsHeader = index("targets", "max");
       const explicitTargets = totalTargetsHeader >= 0 ? Number.parseInt(cells[totalTargetsHeader] || "", 10) : null;
       const totalTargets = score.targets || (explicitTargets && explicitTargets >= score.base ? explicitTargets : null) || (detailTargets && detailTargets >= score.base ? detailTargets : null);
       const warnings: string[] = [];
+      if (seriesScores.includes(0)) warnings.push("A zero-valued series is recorded by the source; check whether it was completed or unshot.");
       if (!date) warnings.push("Check the competition date.");
       if (discipline === "Other") warnings.push("Choose the correct discipline.");
       if (!totalTargets) warnings.push("Enter total targets before saving.");

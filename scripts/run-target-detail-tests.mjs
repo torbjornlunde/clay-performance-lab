@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-execSync('rm -rf .target-detail-test-build .target-detail-test-src && mkdir -p .target-detail-test-src/export .target-detail-test-src/misses && cp lib/misses/scoring.ts .target-detail-test-src/misses/scoring.ts && sed \"s#@/lib/misses/scoring#../misses/scoring#\" lib/export/exportUserData.ts > .target-detail-test-src/export/exportUserData.ts && npx tsc lib/targets/targetDetails.ts lib/targets/postTargets.ts lib/sporttrap/program.ts lib/fitasc/compakSchemes.ts .target-detail-test-src/export/exportUserData.ts .target-detail-test-src/misses/scoring.ts --ignoreConfig --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --outDir .target-detail-test-build --skipLibCheck', {stdio:'inherit'});
+execSync('rm -rf .target-detail-test-build .target-detail-test-src && mkdir -p .target-detail-test-src/export .target-detail-test-src/misses .target-detail-test-src/results && cp lib/results/metrics.ts .target-detail-test-src/results/metrics.ts && cp lib/misses/scoring.ts .target-detail-test-src/misses/scoring.ts && sed \"s#@/lib/misses/scoring#../misses/scoring#\" lib/export/exportUserData.ts > .target-detail-test-src/export/exportUserData.ts && npx tsc lib/targets/targetDetails.ts lib/targets/postTargets.ts lib/sporttrap/program.ts lib/fitasc/compakSchemes.ts .target-detail-test-src/export/exportUserData.ts .target-detail-test-src/misses/scoring.ts --ignoreConfig --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --outDir .target-detail-test-build --skipLibCheck', {stdio:'inherit'});
 const details = await import('../.target-detail-test-build/lib/targets/targetDetails.js');
 const postTargets = await import('../.target-detail-test-build/lib/targets/postTargets.js');
 const sporttrap = await import('../.target-detail-test-build/lib/sporttrap/program.js');
@@ -107,14 +107,14 @@ const workbook = exportData.createUserDataWorkbook({
 });
 const targetDefinitionSheet = workbook.sheets.find(sheet => sheet.name === 'Target definitions');
 assert.ok(targetDefinitionSheet, 'target definitions export sheet exists');
-assert.deepEqual(targetDefinitionSheet.headers, ['Session name','Shooting ground','Course number','Machine','Target type','Direction','Angle','Speed','Distance','Difficulty','Notes'], 'target definition export headers keep order and include Angle');
+assert.deepEqual(targetDefinitionSheet.headers, ['Session ID','Session name','Shooting ground','Course number','Machine','Target type','Direction','Angle','Speed','Distance','Difficulty','Notes'], 'target definition export headers keep order and include Angle');
 assert.equal(targetDefinitionSheet.rows[0].Angle, 'High', 'session_target_definitions angle is present in export result');
 assert.equal(targetDefinitionSheet.rows[0].Machine, 'A', 'target definition export keeps Machine');
 assert.equal(targetDefinitionSheet.rows[0]['Target type'], 'Battue', 'target definition export keeps target type');
 const postTargetSheet = workbook.sheets.find(sheet => sheet.name === 'Post targets');
 assert.ok(postTargetSheet, 'post targets export sheet exists');
 assert.equal(postTargetSheet.rows[0].Angle, 'Hard right', 'session_post_targets angle is present in export result');
-assert.deepEqual(postTargetSheet.headers.slice(7, 12), ['Target label','Target type','Direction','Angle','Speed'], 'post target export keeps existing column order around Angle');
+assert.deepEqual(postTargetSheet.headers.slice(8, 13), ['Target label','Target type','Direction','Angle','Speed'], 'post target export keeps existing column order around Angle');
 
 const migration = readFileSync('supabase/migrations/20260702030000_target_details_angle.sql','utf8');
 assert.match(migration, /add column if not exists angle text/, 'migration adds angle additively');

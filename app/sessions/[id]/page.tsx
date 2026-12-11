@@ -1,4 +1,5 @@
 "use client";
+import { resultQualityIssues } from "@/lib/results/metrics";
 import { ReflectionEvidenceReview } from "@/app/components/ReflectionEvidenceReview";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -823,6 +824,7 @@ export default function Page() {
 
   return (
     <main>
+      {resultQualityIssues(session).length > 0 && <section className="card" role="status" aria-label="Result needs review"><strong>Result needs review</strong>{resultQualityIssues(session).map(issue=><p key={issue}>{issue}</p>)}</section>}
       <div className="card sessionSummaryCard">
         <div className="sessionSummaryHeader">
           <div>
