@@ -1,5 +1,7 @@
 "use client";
 
+import { SessionDataUse } from "@/app/components/SessionDataUse";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -27,6 +29,7 @@ import { CompakCourseProgrammeFields } from "@/app/components/CompakCourseProgra
 import { deriveCompakDetailMode, validateCompakCourse, type CompakConflictResolution, type CompakDetailMode, type CompakProgrammeType } from "@/lib/fitasc/compakProgramme";
 
 type Session = {
+  data_origin?: "actual" | "test" | "demo";
   id: string;
   name: string;
   discipline: string;
@@ -110,6 +113,7 @@ export default function EditSessionPage() {
   const [leirdueResultUrl, setLeirdueResultUrl] = useState("");
   const [ownScore, setOwnScore] = useState("");
   const [winningScore, setWinningScore] = useState("");
+  const [dataOrigin, setDataOrigin] = useState<"actual" | "test" | "demo">("actual");
   const [notes, setNotes] = useState("");
   const [isResultOnlyImport, setIsResultOnlyImport] = useState(false);
   const [advancedSetupEnabled, setAdvancedSetupEnabled] = useState(true);
@@ -143,7 +147,7 @@ export default function EditSessionPage() {
     const { data: baseSession, error: sessionError } = await supabase
       .from("sessions")
       .select(
-        "id,name,discipline,session_type,shooting_format,course_count,total_targets,leirdue_result_url,shooting_ground,competition_date,own_score,winning_score,notes,equipment_weapon_id,equipment_ammunition_profile_id,equipment_snapshot",
+        "id,name,discipline,session_type,shooting_format,course_count,total_targets,leirdue_result_url,shooting_ground,competition_date,own_score,winning_score,notes,data_origin,equipment_weapon_id,equipment_ammunition_profile_id,equipment_snapshot",
       )
       .eq("id", sessionId)
       .maybeSingle<Session>();
@@ -255,6 +259,7 @@ export default function EditSessionPage() {
     setShootingGround(session.shooting_ground || "");
     setLeirdueResultUrl(session.leirdue_result_url || "");
     setNotes(session.notes || "");
+    setDataOrigin(session.data_origin || "actual");
     setEquipmentSelection({ weaponId: session.equipment_weapon_id || "", ammunitionId: session.equipment_ammunition_profile_id || "", includeChokes: true });
     setEquipmentSnapshot(session.equipment_snapshot || null);
     setIsResultOnlyImport(resultOnlyImport);
@@ -367,6 +372,7 @@ export default function EditSessionPage() {
           winning_score: winningScore === "" ? null : Number(winningScore),
           leirdue_result_url: leirdueResultUrl.trim() || null,
           notes: notes.trim() || null,
+          data_origin: dataOrigin,
           equipment_weapon_id: equipmentSelection.weaponId || null,
           equipment_ammunition_profile_id: Array.isArray(equipmentSnapshot?.ammunitions) && equipmentSnapshot.ammunitions.length > 1 ? null : equipmentSelection.ammunitionId || null,
           equipment_snapshot: equipmentSnapshot,
@@ -432,6 +438,7 @@ export default function EditSessionPage() {
         winning_score: winningScore === "" ? null : Number(winningScore),
         leirdue_result_url: leirdueResultUrl.trim() || null,
         notes: notes.trim() || null,
+          data_origin: dataOrigin,
         equipment_weapon_id: equipmentSelection.weaponId || null,
         equipment_ammunition_profile_id: Array.isArray(equipmentSnapshot?.ammunitions) && equipmentSnapshot.ammunitions.length > 1 ? null : equipmentSelection.ammunitionId || null,
         equipment_snapshot: equipmentSnapshot,
@@ -675,6 +682,7 @@ export default function EditSessionPage() {
           suggestDefaults={!isResultOnlyImport}
           onChange={(selection, snapshot) => { setEquipmentSelection(selection); setEquipmentSnapshot(snapshot); }}
         />}
+        <SessionDataUse value={dataOrigin} onChange={setDataOrigin} />
         {!isResultOnlyImport && <><label>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" /></>}
         {isResultOnlyImport ? (
           <details className="optionalDetails advancedSetupDetails" open={advancedSetupEnabled} onToggle={(event) => setAdvancedSetupEnabled(event.currentTarget.open)}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { SessionDataUse } from "@/app/components/SessionDataUse";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,6 +26,7 @@ export default function NewResultPage() {
   const [ownScore, setOwnScore] = useState("");
   const [winningScore, setWinningScore] = useState("");
   const [leirdueResultUrl, setLeirdueResultUrl] = useState("");
+  const [dataOrigin, setDataOrigin] = useState<"actual"|"test"|"demo">("actual");
   const [notes, setNotes] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -127,6 +129,7 @@ export default function NewResultPage() {
       if (!u.user) { router.push("/login"); return; }
       const { data: inserted, error } = await supabase.from("sessions").insert({
         user_id: u.user.id,
+        data_origin: dataOrigin,
         name: name.trim(),
         discipline,
         session_type: "Competition",
@@ -222,6 +225,7 @@ export default function NewResultPage() {
           </div>
         )}
         {applyMessage && <div className="warning">{applyMessage}</div>}
+        <SessionDataUse value={dataOrigin} onChange={setDataOrigin} />
         {err && <div className="error">{err}</div>}
         <div className="btns">
           <button disabled={saving || applyingTemplate}>{saving || applyingTemplate ? "Saving..." : "Save and continue"}</button>

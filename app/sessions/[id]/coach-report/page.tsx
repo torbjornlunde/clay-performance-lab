@@ -35,7 +35,7 @@ export default function CoachReportPage() {
       supabase.from("misses").select("*").eq("session_id", params.id).order("created_at"),
       supabase.from("session_post_targets").select("post_number,target_position,presentation_number,presentation_type,position_in_presentation,target_label,target_type,direction,angle,speed,distance,difficulty,notes").eq("session_id", params.id),
       supabase.from("scorecard_imports").select("reviewed_total_targets,reviewed_hits,reviewed_misses,inserted_misses,skipped_duplicates,created_at").eq("session_id", params.id).order("created_at", { ascending: false }),
-      sessionData ? supabase.from("sessions").select("id,name,discipline,session_type,own_score,total_targets,winning_score,competition_date,created_at").eq("user_id", sessionData.user_id).order("competition_date", { ascending: false, nullsFirst: false }) : Promise.resolve({ data: [] }),
+      sessionData ? supabase.from("sessions").select("id,data_origin,name,discipline,session_type,own_score,total_targets,winning_score,competition_date,created_at").eq("user_id", sessionData.user_id).order("competition_date", { ascending: false, nullsFirst: false }) : Promise.resolve({ data: [] }),
       supabase.from("private_session_notes").select("id,note_scope,post_number,body,context_tags,updated_at").eq("session_id", params.id),
       supabase.from("private_reflection_evidence").select("category,normalized_value,label,evidence_basis,confidence,reference,source_note_id,source_note_updated_at,review_status").eq("session_id", params.id).eq("review_status", "accepted"),
     ]);

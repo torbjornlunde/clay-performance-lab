@@ -1,5 +1,6 @@
 "use client";
 
+import { SessionDataUse } from "@/app/components/SessionDataUse";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ export default function QuickCompetitionScorePage() {
   const [targetsPerCourse, setTargetsPerCourse] = useState("25");
   const [startCourse, setStartCourse] = useState("1");
   const [location, setLocation] = useState("");
+  const [dataOrigin, setDataOrigin] = useState<"actual"|"test"|"demo">("actual");
   const [notes, setNotes] = useState("");
   const [entryMode, setEntryMode] = useState<EntryMode>("hits");
   const [courseTargets, setCourseTargets] = useState<Record<number, string>>({});
@@ -97,6 +99,7 @@ export default function QuickCompetitionScorePage() {
     }
     const { data, error } = await supabase.from("sessions").insert({
       user_id: u.user.id,
+        data_origin: dataOrigin,
       name: name.trim(),
       discipline,
       session_type: "Competition",
@@ -176,6 +179,7 @@ export default function QuickCompetitionScorePage() {
           onChange={(selection, snapshot) => { setEquipmentSelection(selection); setEquipmentSnapshot(snapshot); }}
         />
         <label>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+        <SessionDataUse value={dataOrigin} onChange={setDataOrigin} />
         {err && <div className="error">{err}</div>}
         <div className="btns"><button disabled={saving}>{saving ? "Saving..." : "Save quick score"}</button><Link className="button secondary" href="/log-competition">Cancel</Link></div>
       </form>

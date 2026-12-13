@@ -76,6 +76,7 @@ export function latestWhatsNewEntry(entries: readonly WhatsNewEntry[]) {
 }
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
+  { id: "v3.12.26", title: "Keep test sessions out of your statistics", bullets: ["Choose Test or Demo under Data use when adding or editing a session.", "These records stay in your history and export, while your statistics and Lab Insights use your actual shooting data. Change the record type back whenever you need to."], href:"/results", linkLabel:"Open My results" },
   { id: "v2.12.26", title: "Safer result validation", bullets: ["Leirduesti post scores no longer use the target count for 25-clay rounds.", "New and edited result scores are checked against the target count before saving."], href:"/import", linkLabel:"Open import" },
   { id: "v1.12.26", title: "More trustworthy imports and Excel exports", bullets: ["Result imports no longer use the winning score as the event length or ranking positions as series scores.", "Export a genuine Excel workbook with session IDs linking its sheets. Imported competitions count towards the competition total."], href: "/dashboard", linkLabel: "Open Dashboard" },
   { id: "v1.11.26", title: "More reliable competition saves", bullets: ["If a connection fails while saving a competition, the form becomes available again with a clear error.", "If an optional shared target setup fails after saving, your saved competition still opens so you can continue."], href: "/results/new", linkLabel: "Log competition" },
