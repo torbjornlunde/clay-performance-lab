@@ -1,5 +1,6 @@
+import { isStatisticalSession } from "./provenance";
 /** Canonical score measurements. An incomplete miss log never establishes a score. */
-export type ResultNumbers = { own_score?: number | null; calculated_score?: number | null; total_targets?: number | null; winning_score?: number | null };
+export type ResultNumbers = { data_origin?: string | null; own_score?: number | null; calculated_score?: number | null; total_targets?: number | null; winning_score?: number | null };
 function whole(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0; }
 export function resultScore(result: ResultNumbers) {
   const score = result.own_score ?? result.calculated_score;
@@ -8,10 +9,12 @@ export function resultScore(result: ResultNumbers) {
   return score;
 }
 export function hitPercentage(result: ResultNumbers) {
+  if (!isStatisticalSession(result)) return null;
   const score = resultScore(result);
   return score !== null && whole(result.total_targets) && result.total_targets > 0 ? score / result.total_targets * 100 : null;
 }
 export function winnerPercentage(result: ResultNumbers) {
+  if (!isStatisticalSession(result)) return null;
   const score = resultScore(result);
   return score !== null && whole(result.winning_score) && result.winning_score > 0 && (result.total_targets == null || result.winning_score <= result.total_targets) ? score / result.winning_score * 100 : null;
 }

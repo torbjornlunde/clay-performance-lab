@@ -13,7 +13,7 @@ async function run(failure) {
     async rpc() { if (failure === 'template') throw Error('network'); return { error: failure === 'template-error' ? { message: 'failed' } : null }; }
   };
   const ctx = {
-    name: 'Competition', competitionDate: '2026-11-20', discipline: 'Compak Sporting', shootingGround: '', totalTargets: '50', ownScore: '41', winningScore: '48', leirdueResultUrl: '', notes: '', saving: false,
+    dataOrigin:'actual', name: 'Competition', competitionDate: '2026-11-20', discipline: 'Compak Sporting', shootingGround: '', totalTargets: '50', ownScore: '41', winningScore: '48', leirdueResultUrl: '', notes: '', saving: false,
     selectedTemplateCandidate: { id: 'template', discipline: 'Compak Sporting' }, navigator: { onLine: true }, equipmentSelection: {}, equipmentSnapshot: null,
     supabase, recordAnalyticsEvent: async () => {}, userFacingSaveError: (_err, fallback) => fallback,
     parseOptionalInt: value => value === '' ? null : Number(value),

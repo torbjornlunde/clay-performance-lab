@@ -66,7 +66,7 @@ export default function AnalysisPage() {
       sessionData
         ? supabase
             .from("sessions")
-            .select("id,name,discipline,session_type,own_score,total_targets,winning_score,competition_date,created_at")
+            .select("id,data_origin,name,discipline,session_type,own_score,total_targets,winning_score,competition_date,created_at")
             .eq("user_id", sessionData.user_id)
             .order("competition_date", { ascending: false, nullsFirst: false })
         : Promise.resolve({ data: [] }),

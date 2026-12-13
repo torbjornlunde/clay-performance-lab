@@ -34,3 +34,17 @@ assert.equal(metrics.resultQualityIssues({own_score:95,total_targets:25}).length
 const privateWorkbook=ex.createUserDataWorkbook({sessions:[],misses:[{session_id:'other-user',comment:'private'}],courses:[],targetDefinitions:[],postTargets:[]});assert.equal(privateWorkbook.sheets.find(x=>x.name==='Misses').rows.length,0,'orphan/foreign-session details never reach the workbook');
 const sti='<title>Leirduesti 2026</title><table><tr><td>1</td><td>Alex Example Test Club</td><td>10</td><td>10</td><td>9</td><td>10</td><td>10</td><td>49</td></tr></table>';
 assert.equal(parser.parseLeirdueSharedResultListHtml({html:sti,url:'https://www.leirdue.net/?stevne=2&liste_id=3',year:2026})[0].totalTargets,50,'five Leirduesti posts are not five 25-clay rounds');
+const qualityMetrics=load('lib/results/metrics.ts');
+const provenance=load('lib/results/provenance.ts');
+assert.equal(provenance.isStatisticalSession({}),true,'legacy data is retained');
+assert.equal(provenance.isStatisticalSession({data_origin:'demo'}),false);
+assert.equal(qualityMetrics.resultScore({own_score:20,total_targets:25,data_origin:'demo'}),20,'excluded records retain their valid raw score');
+assert.equal(qualityMetrics.hitPercentage({own_score:20,total_targets:25,data_origin:'demo'}),null);
+const sample=qualityMetrics.summarizeResults([{own_score:20,total_targets:25,winning_score:25},{own_score:25,total_targets:25,winning_score:25,data_origin:'test'}]);
+assert.equal(sample.winnerSampleSize,1);assert.equal(sample.weightedHitPercentage,80);
+const demoInput={sessions:[{...corrected[0],data_origin:'demo'}],misses:[{session_id:corrected[0].id,missed_target:'Both targets in pair'}],courses:[],targetDefinitions:[],postTargets:[]};
+const demoExport=ex.createUserDataWorkbook(demoInput);const demoSummary=Object.fromEntries(demoExport.sheets.find(s=>s.name==='Summary').rows.map(r=>[r.Metric,r.Value]));
+assert.equal(demoSummary['Total competitions'],0);assert.equal(demoSummary['Total misses'],0);assert.equal(demoSummary['Excluded test/demo sessions'],1);
+assert.equal(demoExport.sheets.find(s=>s.name==='Sessions').rows[0]['Own score'],corrected[0].own_score);
+assert.equal(demoExport.sheets.find(s=>s.name==='Misses').rows.length,1,'demo detail records remain in the export');
+const evidenceEngine=load('lib/analysis/coachReportEvidence.ts');assert.equal(evidenceEngine.buildCoachReportEvidence({sessions:[{id:'demo',data_origin:'demo',session_type:'Competition',own_score:25,total_targets:25}]}).selectedSessions.length,0);

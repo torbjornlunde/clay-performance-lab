@@ -1,3 +1,4 @@
+import { isStatisticalSession } from "../results/provenance";
 import { postTargetUnitLabel } from "../disciplines";
 import { normalizeLeirdueDisciplineLabel } from "../leirdue/normalize";
 import { scoreFromMisses, totalMisses } from "../misses/scoring";
@@ -6,6 +7,7 @@ import { currentAcceptedReflectionEvidence, type ReflectionEvidenceSource, type 
 import { acceptedEvidenceSentence } from "../ai/reflectionEvidence";
 
 export type AnalysisSession = {
+  data_origin?: string | null;
   id: string;
   name?: string | null;
   discipline?: string | null;
@@ -315,7 +317,7 @@ export function buildDeterministicSessionAnalysis(input: {
 
   const normalized = normalizeDiscipline(input.session.discipline);
   const viewedDate = sessionDateValue(input.session);
-  const history = (input.history || [])
+  const history = (input.history || []).filter(isStatisticalSession)
     .filter(s => {
       if (s.id === input.session.id || normalizeDiscipline(s.discipline) !== normalized || typeof s.own_score !== "number" || typeof s.total_targets !== "number" || s.total_targets <= 0) return false;
       if (viewedDate === null) return true;

@@ -830,6 +830,7 @@ export default function Page() {
           <div>
             <p className="eyebrow">Session overview</p>
             <h2>{session.name}</h2>
+            {session.data_origin && session.data_origin!=="actual" && <p className="small muted">{session.data_origin === "demo" ? "Demo" : "Test"} record · excluded from statistics</p>}
           </div>
           <span className="badge badgeBlue">
             {entryType(session, resultOnly, count)}

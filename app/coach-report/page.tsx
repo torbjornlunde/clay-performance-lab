@@ -1,5 +1,6 @@
 "use client";
 
+import { isStatisticalSession } from "@/lib/results/provenance";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -89,11 +90,11 @@ export function PeriodAnalysisPage({ audience }: { audience: "shooter" | "coach"
     if (!authData.user) { router.push("/login"); return; }
     const { data: sessionRows, error: sessionError } = await supabase
       .from("sessions")
-      .select("id,name,discipline,session_type,own_score,total_targets,winning_score,created_at,competition_date,shooting_ground,user_id,leirdue_result_url")
+      .select("id,name,discipline,session_type,own_score,total_targets,winning_score,created_at,competition_date,shooting_ground,user_id,leirdue_result_url,data_origin")
       .eq("user_id", authData.user.id)
       .order("competition_date", { ascending: false, nullsFirst: false });
     if (sessionError) { setLoadError("Your sessions could not be loaded. Refresh to try again."); setLoading(false); return; }
-    const rows = (sessionRows || []) as CoachReportPeriodSession[];
+    const rows = ((sessionRows || []) as CoachReportPeriodSession[]).filter(isStatisticalSession);
     const initialDiscipline = rows.some((session) => normalizeDisciplineGroup(session.discipline) === selection.discipline) ? selection.discipline : "";
     setSelectedDiscipline(initialDiscipline);
     const ids = rows.map((session) => session.id);

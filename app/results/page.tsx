@@ -13,6 +13,7 @@ import type { CompetitionResultClaim } from "@/lib/scoreSheets/competitionResult
 type ResultFilter = "all" | "competition" | "imported" | "manual" | "draft";
 
 type SessionRow = {
+  data_origin?:string|null;
   id: string;
   name: string;
   discipline: string;
@@ -270,6 +271,7 @@ export default function ResultsPage() {
                 <div className="statListItem trainingScoreSheetArchiveItem" key={session.id}>
                   <div>
                     <strong>{session.name}</strong>
+                    {session.data_origin && session.data_origin!=="actual" && <span className="badge">{session.data_origin === "demo" ? "Demo" : "Test"} · excluded from statistics</span>}
                     <div className="small muted">
                       {formatDate(session.competition_date || session.created_at)}
                       {session.shooting_ground ? ` · ${session.shooting_ground}` : ""}

@@ -1,5 +1,6 @@
 "use client";
 
+import { isStatisticalSession } from "@/lib/results/provenance";
 import { resultScore, winnerPercentage } from "@/lib/results/metrics";
 
 import { useEffect, useMemo, useState } from "react";
@@ -12,6 +13,7 @@ import { countMissesBySession } from "@/lib/misses/scoring";
 import { supabase } from "@/lib/supabase/client";
 
 type Row = {
+  data_origin?: string | null;
   id: string;
   name: string;
   discipline: string;
@@ -633,7 +635,7 @@ export default function DashboardPage() {
       .returns<SimpleTrainingLogRow[]>();
     const counts = countMissesBySession(misses || []);
 
-    setSessions((data || []).slice().sort(sortNewestFirst));
+    setSessions((data || []).filter(isStatisticalSession).slice().sort(sortNewestFirst));
     setTrainingScoreSheets(scoreSheets || []);
     setSimpleTrainingLogs(simpleLogs || []);
     setMissCounts(counts);

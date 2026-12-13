@@ -1,5 +1,6 @@
 "use client";
 
+import { isStatisticalSession } from "@/lib/results/provenance";
 import { resultScore, winnerPercentage } from "@/lib/results/metrics";
 
 import { useEffect, useMemo, useState } from "react";
@@ -13,6 +14,7 @@ import { normalizeShootingGroundName, type UserShootingGround } from "@/lib/shoo
 import { supabase } from "@/lib/supabase/client";
 
 type SessionRow = {
+  data_origin?: string | null;
   id: string;
   name: string;
   discipline: string;
@@ -221,7 +223,7 @@ function simpleLogToVolumeLog(log: SimpleTrainingLog): TrainingVolumeLog {
 }
 
 function trainingSessionToVolumeLog(session: SessionRow, missCounts: Record<string, number>): TrainingVolumeLog | null {
-  if (session.session_type !== "Training" || !isUsableNumber(session.total_targets) || session.total_targets <= 0) return null;
+  if (!isStatisticalSession(session) || session.session_type !== "Training" || !isUsableNumber(session.total_targets) || session.total_targets <= 0) return null;
   const missCount = missCounts[session.id] || 0;
   const score = resultScore(session);
   return {
@@ -554,7 +556,7 @@ export default function StatsPage() {
 
     const counts = countMissesBySession(missesResult.data || []);
 
-    setSessions(sessionsResult.data || []);
+    setSessions((sessionsResult.data || []).filter(isStatisticalSession));
     setGrounds(groundsResult.data || []);
     setMissCounts(counts);
     if (groundsResult.error) setGroundError("Personal shooting grounds could not be loaded right now.");

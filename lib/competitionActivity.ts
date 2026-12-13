@@ -1,4 +1,6 @@
+import { isStatisticalSession } from "./results/provenance";
 export type CompetitionActivitySession = {
+  data_origin?: string | null;
   id: string;
   session_type: string | null;
   total_targets?: number | null;
@@ -84,7 +86,7 @@ function canonicalCompetitionSessions(sessions: CompetitionActivitySession[]) {
   const seenIds = new Set<string>();
   const rows: CompetitionActivitySession[] = [];
   for (const session of sessions) {
-    if (session.session_type !== "Competition" || seenIds.has(session.id)) continue;
+    if (!isStatisticalSession(session) || session.session_type !== "Competition" || seenIds.has(session.id)) continue;
     // A result-list URL can be reused for several days or disciplines.
     // Only the same canonical session ID proves a duplicate in this read model.
     seenIds.add(session.id);

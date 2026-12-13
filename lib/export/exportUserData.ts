@@ -1,7 +1,9 @@
+import { isStatisticalSession } from "../results/provenance";
 import { resultScore, resultQualityIssues, winnerPercentage, summarizeResults } from "../results/metrics";
 import { totalMisses } from "@/lib/misses/scoring";
 
 export type ExportSession = {
+  data_origin?: string | null;
   id: string;
   name: string;
   discipline: string;
@@ -181,7 +183,10 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     );
   const maximumSeries = sortedSessions.reduce((maximum,session)=>Math.max(maximum,importMetadata(session).series.length),0);
   const seriesHeaders = Array.from({length: maximumSeries}, (_,index)=>`Series ${index + 1}`);
-  const performanceValues = sortedSessions
+  const statisticsSessions = sortedSessions.filter(isStatisticalSession);
+  const statisticIds = new Set(statisticsSessions.map(session=>session.id));
+  const statisticsMisses = input.misses.filter(miss=>statisticIds.has(miss.session_id));
+  const performanceValues = statisticsSessions
     .filter((session) => session.session_type === "Competition")
     .map((session) => performancePercentage(session, input.misses))
     .filter((value): value is number => value !== null);
@@ -191,6 +196,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     "Sessions",
     sortedSessions.map((session) => ({
       "Session ID": session.id,
+      "Record type": session.data_origin || "actual",
       "Data quality": resultQualityIssues(session).join(" ") || (session.total_targets == null ? "Target count unknown" : null),
       Date: sessionDate(session),
       Name: session.name,
@@ -218,7 +224,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Created at": session.created_at,
     })),
     [
-      "Session ID",
+      "Session ID", "Record type",
       "Data quality",
       "Date",
       "Name",
@@ -419,32 +425,33 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     workbook,
     "Summary",
     [
-      { Metric: "Total sessions", Value: sortedSessions.length },
+      { Metric: "Excluded test/demo sessions", Value: sortedSessions.length-statisticsSessions.length },
+      { Metric: "Total sessions", Value: statisticsSessions.length },
       {
         Metric: "Total competitions",
-        Value: sortedSessions.filter(
+        Value: statisticsSessions.filter(
           (session) =>
             session.session_type === "Competition",
         ).length,
       },
       {
         Metric: "Total training sessions",
-        Value: sortedSessions.filter(
+        Value: statisticsSessions.filter(
           (session) =>
             session.session_type === "Training",
         ).length,
       },
       {
         Metric: "Total result-only entries if detectable",
-        Value: sortedSessions.filter((session) =>
+        Value: statisticsSessions.filter((session) =>
           isResultOnly(session, input.misses),
         ).length,
       },
-      { Metric: "Total miss registrations", Value: input.misses.length },
-      { Metric: "Total misses", Value: totalMisses(input.misses) },
-      { Metric: "Sessions with detailed miss registrations", Value: new Set(input.misses.map(miss => miss.session_id)).size },
-      { Metric: "Weighted hit % from valid recorded scores", Value: summarizeResults(sortedSessions).weightedHitPercentage },
-      { Metric: "Scores included in weighted hit %", Value: summarizeResults(sortedSessions).hitSampleSize },
+      { Metric: "Total miss registrations", Value: statisticsMisses.length },
+      { Metric: "Total misses", Value: totalMisses(statisticsMisses) },
+      { Metric: "Sessions with detailed miss registrations", Value: new Set(statisticsMisses.map(miss => miss.session_id)).size },
+      { Metric: "Weighted hit % from valid recorded scores", Value: summarizeResults(statisticsSessions).weightedHitPercentage },
+      { Metric: "Scores included in weighted hit %", Value: summarizeResults(statisticsSessions).hitSampleSize },
       { Metric: "Results included in winner-relative average", Value: performanceValues.length },
       {
         Metric: "Average performance % where winning score exists",
