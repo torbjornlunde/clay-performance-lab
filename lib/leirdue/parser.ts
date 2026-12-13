@@ -931,12 +931,12 @@ function totalTargetsFromSeriesScores(seriesScores: number[], score?: number | n
   return totalTargetsInferenceFromSeriesScores(seriesScores, score, rowText)?.totalTargets ?? null;
 }
 
-function totalTargetsInferenceFromSeriesScores(seriesScores: number[], score?: number | null, rowText = ""): TotalTargetsInference | null {
+function totalTargetsInferenceFromSeriesScores(seriesScores: number[], score?: number | null, rowText = "", contextText = ""): TotalTargetsInference | null {
   if (seriesScores.length === 0 || percentageTokenCount(rowText) > 0 || !seriesSumConsistent(seriesScores, score)) return null;
   const allTenOrLess = seriesScores.every((value) => value >= 0 && value <= 10);
   const allTwentyFiveOrLess = seriesScores.every((value) => value >= 0 && value <= 25);
   if (seriesScores.length === 10 && allTenOrLess) return { totalTargets: 100, source: "seriesPattern", confidence: "medium" };
-  if ((seriesScores.length === 13 || seriesScores.length === 14) && allTenOrLess) return { totalTargets: 130, source: "seriesPattern", confidence: "medium" };
+  if (/leirduesti/i.test(contextText) && !/kompakt|compact|compak/i.test(contextText) && allTenOrLess && seriesScores.length >= 2) return { totalTargets: seriesScores.length * 10, source: "seriesPattern", confidence: "medium" };
   if ([2, 3, 4, 5, 6, 8].includes(seriesScores.length) && allTwentyFiveOrLess) return { totalTargets: seriesScores.length * 25, source: "seriesPattern", confidence: "medium" };
   return null;
 }
@@ -960,7 +960,7 @@ function inferTotalTargets(contextText: string, rowText: string, score?: number 
   if (explicit !== null && score <= explicit && (winningScore === null || winningScore === undefined || leirdueWinningScoreWithinShootOffTolerance(winningScore, explicit))) {
     return { totalTargets: explicit, source: "titleTargetCount", confidence: "high" };
   }
-  return totalTargetsInferenceFromSeriesScores(seriesScores, score, rowText);
+  return totalTargetsInferenceFromSeriesScores(seriesScores, score, rowText, contextText);
 }
 
 function extractLikelyTotalTargets(text: string, score?: number | null, seriesScores: number[] = [], rowText = "") {
