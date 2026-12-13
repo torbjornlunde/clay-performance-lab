@@ -1,6 +1,6 @@
-/** Shared parser/import rule for short winner shoot-offs after the base course. */
+/** Base-course scores share one denominator; shoot-off points stay separate. */
 export function maximumLeirdueWinningScore(totalTargets: number) {
-  return Math.ceil(totalTargets * 1.05);
+  return totalTargets;
 }
 
 export function leirdueWinningScoreWithinShootOffTolerance(winningScore: number, totalTargets: number) {

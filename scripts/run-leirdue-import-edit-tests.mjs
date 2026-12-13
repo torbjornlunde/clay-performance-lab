@@ -32,10 +32,10 @@ oneCandidate.set(review.candidateSourceIdentity(incomingOriginal), review.mergeR
 assert.equal(oneCandidate.size, 1, 'original continuation row cannot create a duplicate reviewed card');
 
 assert.equal(review.validateLeirdueReviewedCandidate({ ...base, winningScore:null }).valid, true, 'blank winning score remains null and valid');
-assert.equal(review.validateLeirdueReviewedCandidate({ ...base, ownScore:92, totalTargets:100, winningScore:102, reviewedSeriesScores:[] }).valid, true, '100-target event accepts established shoot-off winner score 102');
+assert.equal(review.validateLeirdueReviewedCandidate({ ...base, ownScore:92, totalTargets:100, winningScore:102, reviewedSeriesScores:[] }).valid, false, 'shoot-off points must remain separate from the base-course score');
 for (const winningScore of [-1, 1.5, NaN, Infinity]) assert.equal(review.validateLeirdueReviewedCandidate({ ...base, winningScore }).valid, false, `invalid winning score rejected: ${String(winningScore)}`);
 assert.equal(review.validateLeirdueReviewedCandidate({ ...base, totalTargets:100, winningScore:106, reviewedSeriesScores:[] }).valid, false, 'winner score outside shared five-percent parser tolerance is rejected');
-assert.equal(validation.isLeirdueSaveCandidate({ ...base, ownScore:92, totalTargets:100, winningScore:102, reviewedSeriesScores:[] }), true, 'server save validation uses the same shoot-off rule');
+assert.equal(validation.isLeirdueSaveCandidate({ ...base, ownScore:92, totalTargets:100, winningScore:102, reviewedSeriesScores:[] }), false, 'server validation uses the same base-course bound');
 
 const duplicateCandidate = { ...base, clientCandidateId:'source-row-1' };
 const successfulDuplicatePayload = { results:[{ clientCandidateId:'source-row-1', candidate:duplicateCandidate, status:'new', matches:[] }] };

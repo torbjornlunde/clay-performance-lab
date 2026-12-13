@@ -32,3 +32,5 @@ const metrics=load('lib/results/metrics.ts');assert.equal(metrics.resultScore({o
 assert.equal(metrics.summarizeResults([{own_score:10,total_targets:10},{own_score:20,total_targets:100}]).weightedHitPercentage,30/110*100);
 assert.equal(metrics.resultQualityIssues({own_score:95,total_targets:25}).length,1);
 const privateWorkbook=ex.createUserDataWorkbook({sessions:[],misses:[{session_id:'other-user',comment:'private'}],courses:[],targetDefinitions:[],postTargets:[]});assert.equal(privateWorkbook.sheets.find(x=>x.name==='Misses').rows.length,0,'orphan/foreign-session details never reach the workbook');
+const sti='<title>Leirduesti 2026</title><table><tr><td>1</td><td>Alex Example Test Club</td><td>10</td><td>10</td><td>9</td><td>10</td><td>10</td><td>49</td></tr></table>';
+assert.equal(parser.parseLeirdueSharedResultListHtml({html:sti,url:'https://www.leirdue.net/?stevne=2&liste_id=3',year:2026})[0].totalTargets,50,'five Leirduesti posts are not five 25-clay rounds');

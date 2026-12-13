@@ -6,12 +6,12 @@ begin
   select user_id into owner_id from public.sessions limit 1;
   assert owner_id is not null, 'test requires an existing account';
   insert into public.sessions(user_id,name,discipline,session_type,total_targets,own_score,winning_score)
-  values(owner_id,'Repair transaction test','Compak Sporting','Competition',25,82,86) returning id into sid;
+  values(owner_id,'Repair transaction test','Compak Sporting','Competition',90,82,86) returning id into sid;
   select to_jsonb(x) into s from public.sessions x where id=sid;
   evidence:=jsonb_build_object('source_url','https://example.test/verified','source_sha256',repeat('a',64),'basis','synthetic fixture');
   r:=cpl_quality.repair_target_count(sid,'repair-test',s,100,evidence,true);
   assert r->>'status'='proposed';
-  assert (select total_targets from public.sessions where id=sid)=25;
+  assert (select total_targets from public.sessions where id=sid)=90;
   r:=cpl_quality.repair_target_count(sid,'repair-test',s || '{"name":"stale"}',100,evidence,false);
   assert r->>'status'='changed_since_review';
   update public.sessions set notes='user_corrected_fields: totalTargets.' where id=sid;
@@ -32,7 +32,7 @@ begin
   assert r->>'status'='rollback_proposed';
   r:=cpl_quality.rollback_target_count(sid,'repair-test',false);
   assert r->>'status'='rolled_back';
-  assert (select total_targets from public.sessions where id=sid)=25;
+  assert (select total_targets from public.sessions where id=sid)=90;
   r:=cpl_quality.rollback_target_count(sid,'repair-test',false);
   assert r->>'status'='already_rolled_back';
   assert not has_schema_privilege('authenticated','cpl_quality','usage');
