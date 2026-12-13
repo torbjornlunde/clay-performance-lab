@@ -1,5 +1,7 @@
 "use client";
 
+import { DuplicateResultReview, useDuplicateResultReview } from "@/app/components/DuplicateResultReview";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -89,6 +91,8 @@ export default function NewSessionPage() {
         : null;
   const suggestions = useCompetitionTemplateCandidates({ name, competitionDate, shootingGround, discipline, targetCount: suggestionTargetCount });
 
+  const duplicateReview = useDuplicateResultReview({name,competition_date:competitionDate,discipline,data_origin:sessionType === "Competition" ? "actual" : "test"}, {ownScore,winningScore,count,targetsPerPost});
+
   useEffect(() => { setSelectedTemplateCandidate(null); }, [discipline, competitionDate, name, shootingGround, suggestionTargetCount]);
 
   async function applySelectedTemplate(sessionId: string) {
@@ -161,6 +165,11 @@ export default function NewSessionPage() {
       return;
     }
 
+    if(sessionType === "Competition") {
+    try {
+      if (!await duplicateReview.check(u.user.id)) { setSaving(false); return; }
+    } catch { setErr("Could not check existing results. Check your connection and try again."); setSaving(false); return; }
+    }
     const isCompak = isCompactDiscipline(discipline);
     const programmeError = isCompak ? courses.map((course) => validateCompakCourse({ isCompak, detailMode: course.detailMode, scheme: course.scheme, rememberedProgramme: course.rememberedProgramme, conflictResolution: course.conflictResolution, schemePresentations: course.scheme ? getExpectedPresentationRows(course.scheme) : null })).find(Boolean) : null;
     if (programmeError) { setErr(programmeError); setSaving(false); return; }
@@ -426,6 +435,7 @@ export default function NewSessionPage() {
           </div>
         )}
         {applyMessage && <div className="warning">{applyMessage}</div>}
+        <DuplicateResultReview review={duplicateReview} />
         {err && <div className="error">{err}</div>}
         <div className="btns">
           <button onClick={save} disabled={saving || applyingTemplate}>

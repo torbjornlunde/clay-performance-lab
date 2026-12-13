@@ -63,7 +63,7 @@ assert.equal(saveValidation.isLeirdueSaveCandidate({ ...validCachedCandidate, ow
 assert.equal(saveValidation.isLeirdueSaveCandidate({ ...validCachedCandidate, winningScore: 90 }), true, 'live parsed candidate with winningScore still saves unchanged');
 assert.equal(saveValidation.leirdueWinningScoreForInsert(90), 90, 'known live parsed winningScore is preserved for insert');
 const duplicateSource = readFileSync('lib/leirdue/duplicates.ts', 'utf8');
-assert.match(duplicateSource, /exact: sessionHasLeirdueSource\(row\) && sameTotalTargets/, 'duplicate matching works with null winningScore by relying on source and total targets');
+assert.match(duplicateSource, /sameSourceIds\) && exactShooter && sameDate && sameDiscipline/, 'exact duplicates require stable source identity and an exact shooter match independently of mutable scores');
 assert.match(page, /function hasImportableResultScore[\s\S]*ownScore !== null && candidate\.totalTargets !== null/, 'candidateSelectedByDefault can use ownScore and totalTargets without winningScore');
 assert.match(page, /candidateSelectedByDefault[\s\S]*hasImportableResultScore\(candidate\)[\s\S]*duplicateStatus !== "exact"/, 'default selection keeps exact duplicate protection');
 assert.match(page, /Winning score: \{candidate\.winningScore \?\? "unknown"\}/, 'UI displays unknown winning score without blocking selection');
