@@ -46,7 +46,9 @@ assert.equal(evidence.startMiddleEndMissDistribution.early, 3, 'early misses are
 assert.equal(evidence.startMiddleEndMissDistribution.late, 5, 'late misses are counted');
 assert.match(evidence.startMiddleEndMissDistribution.interpretation, /assigning a cause|assuming a cause|no clear/i, 'start/finish interpretation is cautious');
 assert.equal(evidence.preparationBeforeCompetition.competitionsWithTrainingCount, 2, '14-day lookback finds prior training');
-assert.equal(evidence.trainingVsCompetition.gapPercentagePoints?.toFixed(1), '-8.0', 'training vs competition gap is calculated');
+assert.equal(evidence.trainingVsCompetition.gapPercentagePoints, null, 'different programme lengths do not establish a training versus competition gap');
+const comparableEvidence=buildCoachReportEvidence({sessions:[{...sessions[0],total_targets:50,own_score:45},sessions[2]]});
+assert.equal(comparableEvidence.trainingVsCompetition.gapPercentagePoints,-10,'equivalent discipline and length retain the measured gap');
 const broad = evidence.repeatedMissCategories.find((item) => item.label === 'Technical');
 assert.match(`${broad?.likelyMeaning} ${broad?.testNext}`, /too broad.*line, lead, hold point, movement timing, visual pickup/i, 'broad categories produce too-broad guidance');
 const detailed = evidence.repeatedMissCategories.find((item) => item.label === 'Behind');
@@ -113,3 +115,10 @@ assert.equal(localPositions.startMiddleEndMissDistribution.unknown,2,'post-local
 assert.equal(localPositions.missCoverage.registeredMissedClays,2);
 assert.equal(localPositions.missCoverage.registeredMissRows,1);
 assert.notEqual(evidence.confidence.level,'Higher','partial miss logs cannot produce Higher confidence');
+const corrected=buildCoachReportEvidence({sessions:[{id:'corrected',own_score:18,total_targets:25}],scorecardImportsBySession:{corrected:{reviewed_hits:20,reviewed_total_targets:25,reviewed_misses:5}}});
+assert.equal(corrected.scoredSessions[0].score,18,'manual current score takes priority over an older scorecard import');
+assert.equal(corrected.selectedSessions[0].targetExposure.ratesSupported,false,'stale review cannot establish exposure');
+const doubleCause=buildCoachReportEvidence({sessions:[{id:'double'}],missesBySession:{double:[{course_number:1,target_number:1,missed_target:'Both targets in pair',first_main_reason:'Behind',second_main_reason:'Unknown'}]}});
+assert.equal(doubleCause.missCoverage.registeredMissRows,1);
+assert.equal(doubleCause.missCoverage.registeredMissedClays,2);
+assert.equal(doubleCause.missCoverage.unknownReasonClays,1);

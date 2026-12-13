@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {execSync} from 'node:child_process';
+execSync('npx tsc lib/data/readRows.ts --ignoreConfig --module NodeNext --moduleResolution NodeNext --target ES2022 --outDir /tmp/cpl-read-rows-tests --skipLibCheck',{stdio:'inherit'});
+const {readAllRows,readSessionChildren}=await import('/tmp/cpl-read-rows-tests/readRows.js');
+const data=Array.from({length:1501},(_,id)=>({id}));
+assert.deepEqual(await readAllRows(async(from,to)=>({data:data.slice(from,to+1),error:null})),data);
+await assert.rejects(()=>readAllRows(async(from,to)=>from?{data:null,error:new Error('offline')}:{data:data.slice(from,to+1),error:null}),/offline/);
+let batches=0;
+assert.equal((await readSessionChildren(Array.from({length:205},(_,id)=>String(id)),async(ids)=>{batches++;return {data:ids,error:null};})).length,205);
+assert.equal(batches,3);
+assert.deepEqual(await readSessionChildren([],async()=>{throw Error('unexpected query')}),[]);
+console.log('Paged loading, batched owner-scoped child selection and failure handling passed.');

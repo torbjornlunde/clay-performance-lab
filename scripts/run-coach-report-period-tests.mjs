@@ -47,7 +47,7 @@ assert.match(page, /coachReportAiCard/, 'AI report renders separate section card
 assert.doesNotMatch(page, /JSON\.stringify\(report\.aiEvidencePacket/, 'raw evidence JSON is not displayed');
 assert.match(page, /Evidence summary/, 'human-readable evidence summary remains available');
 assert.match(page, /previewNeedsUpdate/, 'date or session changes can mark preview stale');
-assert.match(page, /from\("sessions"\)[\s\S]*\.eq\("user_id", authData\.user\.id\)/, 'sessions are queried for signed-in user');
+assert.match(page, /from\("sessions"\)[\s\S]*\.eq\("user_id", userId\)/, 'sessions are queried for signed-in user');
 assert.doesNotMatch(page, /select\("[^"]*location/, 'coach report period page does not select location from sessions');
 assert.match(page, /shooting_ground/, 'coach report period page uses shooting_ground for venue/ground display');
 assert.match(page, /audience === "shooter"\) return analysisMonthsRange\(12\)\.fromDate/, 'Lab Insights starts with one year');
