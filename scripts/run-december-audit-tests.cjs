@@ -48,3 +48,5 @@ assert.equal(demoSummary['Total competitions'],0);assert.equal(demoSummary['Tota
 assert.equal(demoExport.sheets.find(s=>s.name==='Sessions').rows[0]['Own score'],corrected[0].own_score);
 assert.equal(demoExport.sheets.find(s=>s.name==='Misses').rows.length,1,'demo detail records remain in the export');
 const evidenceEngine=load('lib/analysis/coachReportEvidence.ts');assert.equal(evidenceEngine.buildCoachReportEvidence({sessions:[{id:'demo',data_origin:'demo',session_type:'Competition',own_score:25,total_targets:25}]}).selectedSessions.length,0);
+const activityEngine=load('lib/competitionActivity.ts');
+assert.equal(activityEngine.buildCompetitionActivitySummary([{...corrected[0],data_origin:'actual'},{...corrected[0],id:'demo-activity',data_origin:'demo'}],2026).allTimeCompetitionCount,1,'competition activity excludes demo rows');
