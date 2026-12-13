@@ -1,3 +1,4 @@
+import { resultScore } from "../results/metrics";
 import { isStatisticalSession } from "../results/provenance";
 import { postTargetUnitLabel } from "../disciplines";
 import { normalizeLeirdueDisciplineLabel } from "../leirdue/normalize";
@@ -244,11 +245,11 @@ export function buildDeterministicSessionAnalysis(input: {
 }) {
   const postTargets = input.postTargets || [];
   const weightedMisses = totalMisses(input.misses);
-  const totalTargets = input.scorecardImport?.reviewed_total_targets ?? input.session.total_targets ?? null;
-  const rawScore = input.scorecardImport?.reviewed_hits ?? input.session.own_score;
-  const score = typeof rawScore === "number" && Number.isFinite(rawScore) && rawScore >= 0 && (totalTargets === null || rawScore <= totalTargets) ? rawScore : null;
+  const totalTargets = input.session.total_targets ?? input.scorecardImport?.reviewed_total_targets ?? null;
+  const rawScore = input.session.own_score ?? input.scorecardImport?.reviewed_hits;
+  const score = resultScore({own_score:rawScore,total_targets:totalTargets});
   const calculatedMisses = score !== null && totalTargets !== null ? totalTargets - score : null;
-  const missTotal = input.scorecardImport?.reviewed_misses ?? calculatedMisses ?? weightedMisses;
+  const missTotal = calculatedMisses ?? input.scorecardImport?.reviewed_misses ?? weightedMisses;
   const missLogCoverage = calculatedMisses === null ? "unknown" : weightedMisses === calculatedMisses ? "complete" : weightedMisses < calculatedMisses ? "partial" : "inconsistent";
   const currentPct = score !== null ? hitPct(score, totalTargets || 0) : null;
   const findings: string[] = [];

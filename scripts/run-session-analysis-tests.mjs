@@ -46,7 +46,7 @@ assert(reflectionTraining.includes('self-reported context, not a proven cause'),
 assert(reflectionTraining.includes('reviewed AI hypothesis') && reflectionTraining.includes('not a proven cause'),'AI-only recommendation is qualified and non-causal');
 
 const threeObservedMisses=[1,2,3].map((target_position,index)=>({course_number:1,target_position,target_number:index+1,missed_target:'Single target'}));
-result=a.buildDeterministicSessionAnalysis({session:{...baseSession,total_targets:5,post_count:1,targets_per_post:5},scorecardImport:{...imports,reviewed_total_targets:5,reviewed_hits:2,reviewed_misses:3},misses:threeObservedMisses,postTargets:[{post_number:1,target_position:1,position_in_presentation:2},{post_number:1,target_position:2,position_in_presentation:2},{post_number:1,target_position:3,position_in_presentation:2}],history:[],includePrivateNotes:true,privateNotes:[{note_scope:'session',body:'reflection'}],reflectionEvidence,reflectionEvidenceSources:[noteSource]});
+result=a.buildDeterministicSessionAnalysis({session:{...baseSession,own_score:2,total_targets:5,post_count:1,targets_per_post:5},scorecardImport:{...imports,reviewed_total_targets:5,reviewed_hits:2,reviewed_misses:3},misses:threeObservedMisses,postTargets:[{post_number:1,target_position:1,position_in_presentation:2},{post_number:1,target_position:2,position_in_presentation:2},{post_number:1,target_position:3,position_in_presentation:2}],history:[],includePrivateNotes:true,privateNotes:[{note_scope:'session',body:'reflection'}],reflectionEvidence,reflectionEvidenceSources:[noteSource]});
 assert.equal(result.recommendations.length,3,'training focus remains capped at three priorities');
 assert(result.recommendations[0].evidence.includes('reviewed scorecard') && result.recommendations[1].evidence.includes('proven presentation position'),'observed priorities are selected before reflection evidence');
 assert(result.recommendations.every(x=>!x.evidence.includes('reviewed AI hypothesis')),'observed scorecard priorities outrank reviewed reflection evidence');
@@ -149,3 +149,5 @@ assert.equal(a.expandMissToClayAtoms({course_number:1,target_number:1,missed_tar
 assert.deepEqual(a.missCauseValues({course_number:1,target_number:1,missed_target:'Both targets in pair',main_reason:'Unknown',first_main_reason:'Behind',second_main_reason:'Low'}),['Behind','Low']);
 assert.deepEqual(a.missCauseValues({course_number:1,target_number:1,missed_target:'Both targets in pair',main_reason:'Unknown',first_main_reason:'Behind'}),['Behind',null],'unknown second cause is not borrowed from the first');
 console.log('Exposure, reversed order and per-clay cause regressions passed.');
+
+assert.equal(a.buildDeterministicSessionAnalysis({session:{...baseSession,own_score:17},scorecardImport:imports,misses:[],postTargets:[]}).summary.score,17,"a historical scorecard cannot override a corrected session score");

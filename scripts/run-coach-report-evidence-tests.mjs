@@ -122,3 +122,7 @@ const doubleCause=buildCoachReportEvidence({sessions:[{id:'double'}],missesBySes
 assert.equal(doubleCause.missCoverage.registeredMissRows,1);
 assert.equal(doubleCause.missCoverage.registeredMissedClays,2);
 assert.equal(doubleCause.missCoverage.unknownReasonClays,1);
+
+const boundaryPair=buildCoachReportEvidence({sessions:[{id:'boundary',total_targets:6,own_score:4,post_count:1,targets_per_post:6}],missesBySession:{boundary:[{course_number:1,target_position:2,target_number:1,missed_target:'Both targets in pair'}]},postTargetsBySession:{boundary:[{post_number:1,target_position:2,presentation_number:1,position_in_presentation:1},{post_number:1,target_position:3,presentation_number:1,position_in_presentation:2}]}});
+assert.equal(boundaryPair.startMiddleEndMissDistribution.early,1);
+assert.equal(boundaryPair.startMiddleEndMissDistribution.middle,1,'a pair straddling a phase boundary contributes one clay to each phase');

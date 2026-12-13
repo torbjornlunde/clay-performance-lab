@@ -48,7 +48,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> { retur
 function sanitizeEvidencePacket(value: unknown, path = "evidencePacket"): unknown {
   if (value === null) return null;
   if (["string", "number", "boolean"].includes(typeof value)) return value;
-  if (Array.isArray(value)) return value.slice(0, 200).map((item, index) => sanitizeEvidencePacket(item, `${path}[${index}]`));
+  if (Array.isArray(value)) return value.map((item, index) => sanitizeEvidencePacket(item, `${path}[${index}]`));
   if (!isPlainObject(value)) return undefined;
   const sanitized: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
