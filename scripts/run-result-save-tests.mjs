@@ -15,6 +15,7 @@ async function run(failure) {
   const ctx = {
     dataOrigin:'actual', name: 'Competition', competitionDate: '2026-11-20', discipline: 'Compak Sporting', shootingGround: '', totalTargets: '50', ownScore: '41', winningScore: '48', leirdueResultUrl: '', notes: '', saving: false,
     selectedTemplateCandidate: { id: 'template', discipline: 'Compak Sporting' }, navigator: { onLine: true }, equipmentSelection: {}, equipmentSnapshot: null,
+    duplicateReview:{check:async()=>{if(failure==="duplicate-check")throw Error("network");return failure!=="duplicate";}},
     supabase, recordAnalyticsEvent: async () => {}, userFacingSaveError: (_err, fallback) => fallback,
     parseOptionalInt: value => value === '' ? null : Number(value),
     setErr: value => { state.err = value; }, setSaving: value => { state.saving = value; }, setApplyingTemplate: value => { state.applying = value; }, setApplyMessage: () => {},
@@ -26,7 +27,7 @@ async function run(failure) {
   assert.equal(state.applying, false, `${failure}: optional setup always leaves its saving state`);
   return state;
 }
-for (const failure of ['auth', 'insert']) {
+for (const failure of ['auth', 'insert', 'duplicate-check']) {
  const state = await run(failure); assert.match(state.err, /Check your connection/); assert.equal(state.routes.length, 0);
 }
 assert.deepEqual((await run('signedout')).routes, ['/login']);
@@ -36,3 +37,5 @@ for (const failure of ['template', 'template-error']) {
 }
 assert.match((await run('none')).routes[0], /sessions\/saved-result\?resultSaved=1/);
 console.log('Result save failures, signed-out recovery and post-save template failures passed');
+
+assert.equal((await run('duplicate')).inserts,0,'a possible duplicate pauses before inserting any result');

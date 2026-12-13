@@ -67,7 +67,8 @@
     "test:competition-result-claim": "node scripts/run-competition-result-claim-tests.mjs",
     "test:score-sheet-offline": "node scripts/run-score-sheet-offline-tests.mjs",
     "test:reflection-evidence": "node scripts/run-reflection-evidence-tests.mjs",
-    "test:read-rows": "node scripts/run-read-rows-tests.mjs"
+    "test:read-rows": "node scripts/run-read-rows-tests.mjs",
+    "test:cross-result-duplicates": "node scripts/run-cross-result-duplicate-tests.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",

@@ -1,0 +1,11 @@
+# Cross-method competition duplicate review
+
+Manual results, quick scores, detailed competition logs and ClayArena imports now check owner-scoped competition history before saving. Same date, canonical discipline and normalized similar event names are review signals across entry methods. Different scores do not make an event new. Potential matches link to existing sessions; the user can explicitly mark the candidate as a separate result. Existing rows are never overwritten or merged. Review approval is invalidated by changed event/score context and is rechecked against current matching IDs before saving. Test/demo rows and training logs do not block actual results.
+
+ClayArena repeats the check server-side, rejects an unchecked possible match, and continues to reject exact source identities even with a separate-result override. A failed duplicate read stops saving rather than treating the database as empty. Existing database uniqueness still handles exact provider-identity races. Event-name similarity is deliberately a review signal: separately formatted rounds on the same day can be legitimate. Potential matches across genuinely different event titles remain a limitation. Concurrent different-provider/manual saves cannot be made globally unique solely from ambiguous event metadata.
+
+Leirdue exact identity is the original source list, exact normalized shooter identity, date and discipline. Score/target-count corrections do not defeat it. Ambiguous shooter or event matches stay reviewable. Null numeric values no longer compare equal to zero. Legacy source details remain readable. Preview groups are disjoint: manually forwarded recommended rows do not also enter the possible group.
+
+No data migration, deletion or automatic consolidation is performed. What's new v6.12.26 describes the user-visible review. Social candidate: later quality roundup only.
+
+Validation includes pure metadata/source-identity cases, corrected scores, unknown versus zero, test/demo exclusion, date/discipline differences, disjoint preview groups, authenticated ClayArena save/override/failure cases and manual-save pause/failure recovery. Full suite, production build and browser review must pass before release.

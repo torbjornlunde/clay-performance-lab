@@ -89,7 +89,7 @@ export async function POST(request: Request) {
   // successful insert below so later candidates in this request still see it.
   const { rows: existingRows, error: duplicateReadError } = await readAllSharedRows<LeirdueDuplicateSessionRow>(async (start, end) => supabase
     .from("sessions")
-    .select("id,name,discipline,competition_date,own_score,total_targets,winning_score,leirdue_result_url,notes,import_log,import_metadata")
+    .select("id,name,discipline,competition_date,own_score,total_targets,winning_score,leirdue_result_url,notes,import_log,import_metadata,session_type,data_origin")
     .eq("user_id", userData.user.id)
     .order("id", { ascending: true })
     .range(start, end));

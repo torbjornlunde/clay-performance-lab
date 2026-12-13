@@ -1,5 +1,7 @@
 "use client";
 
+import { DuplicateResultReview, useDuplicateResultReview } from "@/app/components/DuplicateResultReview";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
@@ -16,6 +18,7 @@ export default function ClayArenaImportPage() {
   const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const candidate = candidates[selected];
   const [savedSessionId, setSavedSessionId] = useState("");
+  const duplicateReview=useDuplicateResultReview({name:candidate?.competition,competition_date:candidate?.date,discipline:candidate?.discipline}, candidate);
   const forwardedUrlLoadedRef = useRef(false);
 
   useEffect(() => {
@@ -55,7 +58,10 @@ export default function ClayArenaImportPage() {
   async function save() {
     if (!candidate) return; setBusy(true); setMessage(null); setSavedSessionId("");
     try {
-      const response = await fetch("/api/clayarena/save", { method: "POST", headers: { "Content-Type": "application/json", ...(await authorization()) }, body: JSON.stringify({ candidate }) });
+      const {data:auth}=await supabase.auth.getUser();
+      if(!auth.user) {setMessage({kind:"error",text:"Sign in before saving this result."});return;}
+      if(!await duplicateReview.check(auth.user.id)) return;
+      const response = await fetch("/api/clayarena/save", { method: "POST", headers: { "Content-Type": "application/json", ...(await authorization()) }, body: JSON.stringify({ candidate, allowDuplicateSave: duplicateReview.approved }) });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         if (data?.id) setSavedSessionId(data.id);
@@ -100,6 +106,7 @@ export default function ClayArenaImportPage() {
       <p className="small muted">{candidate.winningScore !== null ? `Winning score: ${candidate.winningScore}` : "Winning score not provided"}</p>
         </div>
       </details>
+      <DuplicateResultReview review={duplicateReview} />
       <div className="btns"><button type="button" onClick={save} disabled={busy || !candidate.date || !candidate.totalTargets}>{busy ? "Saving..." : "Import this result"}</button><Link className="button secondary" href={candidate.sourceUrl} target="_blank">Open source</Link></div>
     </section> : null}
   </main>;

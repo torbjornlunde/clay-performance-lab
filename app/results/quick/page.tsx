@@ -1,5 +1,7 @@
 "use client";
 
+import { DuplicateResultReview, useDuplicateResultReview } from "@/app/components/DuplicateResultReview";
+
 import { SessionDataUse } from "@/app/components/SessionDataUse";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -42,6 +44,8 @@ export default function QuickCompetitionScorePage() {
   const [myDisciplines, setMyDisciplines] = useState<string[]>([]);
   const [shooterCountry, setShooterCountry] = useState("");
   const disciplineOptions = useMemo(() => prioritizedDisciplineOptions(DISCIPLINE_OPTIONS, myDisciplines, shooterCountry), [myDisciplines, shooterCountry]);
+
+  const duplicateReview = useDuplicateResultReview({name,competition_date:competitionDate,discipline,data_origin:dataOrigin}, {entries,courseTargets,totalTargets,courseCount});
 
   useEffect(() => {
     let active = true;
@@ -97,6 +101,9 @@ export default function QuickCompetitionScorePage() {
       router.push("/login");
       return;
     }
+    try {
+      if (!await duplicateReview.check(u.user.id)) { setSaving(false); return; }
+    } catch { setErr("Could not check existing results. Check your connection and try again."); setSaving(false); return; }
     const { data, error } = await supabase.from("sessions").insert({
       user_id: u.user.id,
         data_origin: dataOrigin,
@@ -180,6 +187,7 @@ export default function QuickCompetitionScorePage() {
         />
         <label>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
         <SessionDataUse value={dataOrigin} onChange={setDataOrigin} />
+        <DuplicateResultReview review={duplicateReview} />
         {err && <div className="error">{err}</div>}
         <div className="btns"><button disabled={saving}>{saving ? "Saving..." : "Save quick score"}</button><Link className="button secondary" href="/log-competition">Cancel</Link></div>
       </form>

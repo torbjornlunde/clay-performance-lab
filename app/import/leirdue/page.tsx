@@ -233,7 +233,7 @@ function visibleCandidateCount(candidates: EditableCandidate[]) {
 function candidateReviewCounts(candidateList: EditableCandidate[], disciplinePreferences: string[] = []) {
   const sorted = sortCandidatesForReview(candidateList, disciplinePreferences);
   const confirmed = sorted.filter((candidate) => candidate.category === "recommended" && visibleImportCandidate(candidate) && candidate.duplicateStatus !== "exact" && !candidate.alreadyImported);
-  const possible = sorted.filter((candidate) => (candidate.category === "review" || isManualLinkCandidate(candidate)) && visibleImportCandidate(candidate) && candidate.duplicateStatus !== "exact" && !candidate.alreadyImported);
+  const possible = sorted.filter((candidate) => (candidate.category === "review" || isManualLinkCandidate(candidate)) && candidate.category !== "recommended" && visibleImportCandidate(candidate) && candidate.duplicateStatus !== "exact" && !candidate.alreadyImported);
   const alreadyImported = sorted.filter((candidate) => candidate.duplicateStatus === "exact" || candidate.alreadyImported);
   const ignored = sorted.filter((candidate) => candidate.duplicateStatus !== "exact" && !candidate.alreadyImported && !visibleImportCandidate(candidate));
   const reviewable = confirmed.length + possible.length;

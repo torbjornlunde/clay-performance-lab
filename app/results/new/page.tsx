@@ -1,5 +1,7 @@
 "use client";
 
+import { DuplicateResultReview, useDuplicateResultReview } from "@/app/components/DuplicateResultReview";
+
 import { SessionDataUse } from "@/app/components/SessionDataUse";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -40,6 +42,8 @@ export default function NewResultPage() {
   const disciplineOptions = useMemo(() => prioritizedDisciplineOptions(DISCIPLINE_OPTIONS, myDisciplines, shooterCountry), [myDisciplines, shooterCountry]);
   const suggestionTargetCount = totalTargets.trim() ? Number(totalTargets) || null : null;
   const suggestions = useCompetitionTemplateCandidates({ name, competitionDate, shootingGround, discipline, targetCount: suggestionTargetCount });
+
+  const duplicateReview = useDuplicateResultReview({name,competition_date:competitionDate,discipline,data_origin:dataOrigin}, {ownScore,totalTargets,winningScore});
 
   useEffect(() => { setSelectedTemplateCandidate(null); }, [discipline, competitionDate, name, shootingGround, suggestionTargetCount]);
 
@@ -127,6 +131,7 @@ export default function NewResultPage() {
     try {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) { router.push("/login"); return; }
+      if (!await duplicateReview.check(u.user.id)) return;
       const { data: inserted, error } = await supabase.from("sessions").insert({
         user_id: u.user.id,
         data_origin: dataOrigin,
@@ -226,6 +231,7 @@ export default function NewResultPage() {
         )}
         {applyMessage && <div className="warning">{applyMessage}</div>}
         <SessionDataUse value={dataOrigin} onChange={setDataOrigin} />
+        <DuplicateResultReview review={duplicateReview} />
         {err && <div className="error">{err}</div>}
         <div className="btns">
           <button disabled={saving || applyingTemplate}>{saving || applyingTemplate ? "Saving..." : "Save and continue"}</button>
