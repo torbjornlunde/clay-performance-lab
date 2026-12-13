@@ -1,5 +1,5 @@
 "use client";
-import { resultQualityIssues } from "@/lib/results/metrics";
+import { resultQualityIssues, resultScore, winnerPercentage, missLogSummary } from "@/lib/results/metrics";
 import { ReflectionEvidenceReview } from "@/app/components/ReflectionEvidenceReview";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,7 +22,7 @@ import {
   normalizeLeirduestiLabel,
   shortMissedTarget,
 } from "@/lib/misses/labels";
-import { scoreFromMisses, totalMisses } from "@/lib/misses/scoring";
+import { totalMisses } from "@/lib/misses/scoring";
 import { supabase } from "@/lib/supabase/client";
 import { recordAnalyticsEvent } from "@/lib/analytics";
 import {
@@ -211,9 +211,10 @@ function isLeirdueImported(session: any) {
 }
 
 function importDetail(session: any, key: string) {
-  if (typeof session.notes !== "string") return null;
+  const log = session.import_log || session.notes;
+  if (typeof log !== "string") return null;
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = session.notes.match(
+  const match = log.match(
     new RegExp(
       `(?:^|\\. )${escapedKey}:\\s*([\\s\\S]*?)(?=\\. [a-z_]+:|$)`,
       "i",
@@ -688,28 +689,11 @@ export default function Page() {
         : 10)
     : null;
   const quickScore = parseQuickScoreMetadata(session.notes);
-  const totalTargets =
-    quickScore?.totalTargets ??
-    (isSporttrap && sporttrapSeriesCount
-      ? sporttrapSeriesCount * 25
-      : isLeirduesti && leirduestiPostCount && leirduestiTargetsPerPost
-        ? leirduestiPostCount * leirduestiTargetsPerPost
-        : session.total_targets);
-  const calculatedScore =
-    claimedTargetDetailComplete === false
-      ? null
-      : quickScore?.totalHits ??
-        (typeof totalTargets === "number" && count > 0
-          ? scoreFromMisses(totalTargets, count)
-          : null);
-  const scoreUsed =
-    typeof session.own_score === "number" ? session.own_score : calculatedScore;
-  const percentage =
-    typeof scoreUsed === "number" &&
-    typeof session.winning_score === "number" &&
-    session.winning_score > 0
-      ? (scoreUsed / session.winning_score) * 100
-      : null;
+  const totalTargets = session.total_targets ?? quickScore?.totalTargets ?? null;
+  const calculatedScore = claimedTargetDetailComplete === false ? null : resultScore({own_score:quickScore?.totalHits ?? session.calculated_score,total_targets:totalTargets});
+  const scoreUsed = resultScore({...session,own_score:session.own_score ?? calculatedScore,total_targets:totalTargets});
+  const percentage = winnerPercentage({...session,own_score:scoreUsed,total_targets:totalTargets});
+  const missSummary = missLogSummary({own_score:scoreUsed,total_targets:totalTargets},count);
   const resultOnly =
     session.session_type === "Competition" &&
     session.own_score !== null &&
@@ -750,10 +734,11 @@ export default function Page() {
       show: totalTargets !== null && totalTargets !== undefined,
     },
     {
-      label: resultOnly ? "Detailed misses" : "Misses",
-      value: resultOnly ? "Not added" : (quickScore?.totalMisses ?? count),
+      label: "Logged missed clays",
+      value: count,
       show: true,
     },
+    {label:"Calculated misses",value:missSummary.calculatedMisses,show:missSummary.calculatedMisses!==null},
     {
       label: "Calculated",
       value: calculatedScore,
@@ -862,7 +847,7 @@ export default function Page() {
             </>
           ) : (
             <>
-              Misses logged: <strong>{quickScore?.totalMisses ?? count}</strong>
+              Logged missed clays: <strong>{count}</strong>
             </>
           )}
           {typeof session.winning_score === "number" && (
@@ -872,6 +857,7 @@ export default function Page() {
             </>
           )}
         </p>
+        <p className="small muted">Miss log coverage: {missSummary.coverage}. Calculated misses: {missSummary.calculatedMisses ?? "unknown"}; individually logged missed clays: {count}.</p>
         {equipmentLines.length > 0 && (
           <div className="compactNotice equipmentSummary">
             <strong>Equipment used</strong>

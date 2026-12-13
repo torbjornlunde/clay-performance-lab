@@ -17,6 +17,8 @@ export type LeirdueRefreshSession = {
   total_targets: number | null;
   leirdue_result_url: string | null;
   notes: string | null;
+  import_log?: string | null;
+  import_metadata?: Record<string,unknown> | null;
 };
 
 export function leirdueImportDetail(notes: string | null | undefined, key: string) {
@@ -26,8 +28,13 @@ export function leirdueImportDetail(notes: string | null | undefined, key: strin
   return match?.[1]?.trim() || null;
 }
 
+function sessionSourceDetail(session:LeirdueRefreshSession,key:string) {
+  const fields:Record<string,string>={shooter_name:"shooterName",shooter_class:"shooterClass",placement:"placement",liste_id:"listeId",source_url:"sourceUrl"};
+  const value=session.import_metadata?.[fields[key]];
+  return typeof value==="string" || typeof value==="number" ? String(value) : leirdueImportDetail(session.import_log || session.notes,key);
+}
 export function leirdueSourceUrlForSession(session: LeirdueRefreshSession) {
-  const url = session.leirdue_result_url || leirdueImportDetail(session.notes, "source_url");
+  const url = session.leirdue_result_url || sessionSourceDetail(session, "source_url");
   return url && /^https?:\/\/(www\.)?leirdue\.net\//i.test(url) ? url : null;
 }
 
@@ -35,14 +42,20 @@ function asNumber(value: unknown) { return typeof value === "number" && Number.i
 function normText(value: string | null | undefined) { return (value || "").trim().toLowerCase(); }
 function eq(a: unknown, b: unknown) { return (a ?? null) === (b ?? null); }
 function hasUsableSourceValue(value: string | number | null) { return value !== null && (typeof value !== "string" || value.trim().length > 0); }
+export function sourceFieldIsProtected(session: LeirdueRefreshSession, field: string) {
+  const stored = Array.isArray(session.import_metadata?.correctedFields) ? session.import_metadata.correctedFields : [];
+  const corrected = new Set([...stored,...(leirdueImportDetail(session.import_log || session.notes,"user_corrected_fields") || "").split(",").map(value=>value.trim())]);
+  const names:Record<string,string>={own_score:"ownScore",winning_score:"winningScore",total_targets:"totalTargets",competition_date:"date",shooting_ground:"shootingGround"};
+  return corrected.has(names[field] || field);
+}
 export function sourceFieldDiff(field: LeirdueSourceField, label: string, currentValue: string | number | null, sourceValue: string | number | null, safeToApply = true): LeirdueSourceDiff {
   return { field, label, currentValue: currentValue ?? null, sourceValue: sourceValue ?? null, changed: !eq(currentValue, sourceValue), safeToApply: safeToApply && hasUsableSourceValue(sourceValue) };
 }
 
 export function matchLeirdueSourceCandidate(session: LeirdueRefreshSession, candidates: LeirdueCandidate[]) {
-  const savedShooter = leirdueImportDetail(session.notes, "shooter_name");
-  const savedClass = leirdueImportDetail(session.notes, "shooter_class");
-  const savedPlacement = Number(leirdueImportDetail(session.notes, "placement"));
+  const savedShooter = sessionSourceDetail(session, "shooter_name");
+  const savedClass = sessionSourceDetail(session, "shooter_class");
+  const savedPlacement = Number(sessionSourceDetail(session, "placement"));
   const ids = extractLeirdueSourceIdentifiers(leirdueSourceUrlForSession(session) || "");
   const normalizedSavedShooter = normalizeLeirdueName(savedShooter || "");
   if (!normalizedSavedShooter) return null;
@@ -79,15 +92,16 @@ export async function refreshLeirdueSource(session: LeirdueRefreshSession) {
     sourceFieldDiff("own_score", "Own score", asNumber(session.own_score), asNumber(candidate.ownScore)),
     sourceFieldDiff("winning_score", "Winning score", asNumber(session.winning_score), asNumber(candidate.winningScore)),
     sourceFieldDiff("total_targets", "Total targets", asNumber(session.total_targets), asNumber(candidate.totalTargets)),
-    sourceFieldDiff("placement", "Placement", Number(leirdueImportDetail(session.notes, "placement")) || null, asNumber(candidate.placement), false),
+    sourceFieldDiff("placement", "Placement", Number(sessionSourceDetail(session, "placement")) || null, asNumber(candidate.placement), false),
     sourceFieldDiff("name", "Event title", session.name, candidate.name),
     sourceFieldDiff("competition_date", "Event date", session.competition_date, candidate.date ?? null),
     sourceFieldDiff("discipline", "Discipline", session.discipline, candidate.discipline),
     sourceFieldDiff("shooting_ground", "Ground / organizer", session.shooting_ground, candidate.shootingGround ?? null),
-    sourceFieldDiff("shooter_class", "Class / category", leirdueImportDetail(session.notes, "shooter_class"), candidate.shooterClass ?? null, false),
+    sourceFieldDiff("shooter_class", "Class / category", sessionSourceDetail(session, "shooter_class"), candidate.shooterClass ?? null, false),
     sourceFieldDiff("source_url", "Source URL", sourceUrl, candidate.leirdueUrl, false),
-    sourceFieldDiff("liste_id", "Liste id", leirdueImportDetail(session.notes, "liste_id"), ids.listeId, false),
+    sourceFieldDiff("liste_id", "Liste id", sessionSourceDetail(session, "liste_id"), ids.listeId, false),
   ];
+  for(const diff of diffs) if(sourceFieldIsProtected(session,diff.field)) diff.safeToApply=false;
   return { status: diffs.some((item) => item.changed) ? "changed" as const : "no_changes" as const, sourceUrl, diffs, error: null };
 }
 
@@ -103,11 +117,11 @@ export function storedSourceDiffsFromSummary(summary: unknown) {
   });
 }
 
-export function applyableSessionPatch(diffs: LeirdueSourceDiff[], selectedFields: string[]) {
+export function applyableSessionPatch(diffs: LeirdueSourceDiff[], selectedFields: string[], session?:LeirdueRefreshSession) {
   const allowed = new Set<LeirdueSourceField>(["own_score", "winning_score", "total_targets", "name", "competition_date", "discipline", "shooting_ground"]);
   const selected = new Set(selectedFields);
   const patch: Record<string, string | number | null> = {};
-  for (const item of diffs) if (item.changed && item.safeToApply && hasUsableSourceValue(item.sourceValue) && allowed.has(item.field) && selected.has(item.field)) patch[item.field] = item.sourceValue;
+  for (const item of diffs) if ((!session || !sourceFieldIsProtected(session,item.field)) && item.changed && item.safeToApply && hasUsableSourceValue(item.sourceValue) && allowed.has(item.field) && selected.has(item.field)) patch[item.field] = item.sourceValue;
   return patch;
 }
 

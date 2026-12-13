@@ -47,6 +47,8 @@ type Session = {
   own_score: number | null;
   winning_score: number | null;
   notes: string | null;
+  import_log?: string | null;
+  import_metadata?: Record<string, any>;
   equipment_weapon_id?: string | null;
   equipment_ammunition_profile_id?: string | null;
   equipment_snapshot?: any;
@@ -113,6 +115,7 @@ export default function EditSessionPage() {
   const [leirdueResultUrl, setLeirdueResultUrl] = useState("");
   const [ownScore, setOwnScore] = useState("");
   const [winningScore, setWinningScore] = useState("");
+  const [originalImported, setOriginalImported] = useState<Session | null>(null);
   const [dataOrigin, setDataOrigin] = useState<"actual" | "test" | "demo">("actual");
   const [notes, setNotes] = useState("");
   const [isResultOnlyImport, setIsResultOnlyImport] = useState(false);
@@ -147,7 +150,7 @@ export default function EditSessionPage() {
     const { data: baseSession, error: sessionError } = await supabase
       .from("sessions")
       .select(
-        "id,name,discipline,session_type,shooting_format,course_count,total_targets,leirdue_result_url,shooting_ground,competition_date,own_score,winning_score,notes,data_origin,equipment_weapon_id,equipment_ammunition_profile_id,equipment_snapshot",
+        "id,name,discipline,session_type,shooting_format,course_count,total_targets,leirdue_result_url,shooting_ground,competition_date,own_score,winning_score,notes,import_log,import_metadata,data_origin,equipment_weapon_id,equipment_ammunition_profile_id,equipment_snapshot",
       )
       .eq("id", sessionId)
       .maybeSingle<Session>();
@@ -258,6 +261,7 @@ export default function EditSessionPage() {
     setCompetitionDate((session.competition_date || "").slice(0, 10));
     setShootingGround(session.shooting_ground || "");
     setLeirdueResultUrl(session.leirdue_result_url || "");
+    setOriginalImported(session);
     setNotes(session.notes || "");
     setDataOrigin(session.data_origin || "actual");
     setEquipmentSelection({ weaponId: session.equipment_weapon_id || "", ammunitionId: session.equipment_ammunition_profile_id || "", includeChokes: true });
@@ -359,6 +363,11 @@ export default function EditSessionPage() {
     const programmeError = isCompak ? courses.map((course) => validateCompakCourse({ isCompak, detailMode: course.detailMode, scheme: course.scheme, rememberedProgramme: course.rememberedProgramme, conflictResolution: course.conflictResolution, schemePresentations: course.scheme ? getExpectedPresentationRows(course.scheme) : null })).find(Boolean) : null;
     if (programmeError) { setErr(programmeError); setSaving(false); return; }
 
+    const correctedFields = new Set<string>(Array.isArray(originalImported?.import_metadata?.correctedFields) ? originalImported.import_metadata.correctedFields : []);
+    const currentValues: Record<string, unknown> = {ownScore:ownScore === "" ? null : Number(ownScore),winningScore:winningScore === "" ? null : Number(winningScore),name:name.trim(),discipline,date:competitionDate || null,shootingGround:shootingGround.trim() || null};
+    const savedValues: Record<string,unknown> = {ownScore:originalImported?.own_score,winningScore:originalImported?.winning_score,name:originalImported?.name,discipline:originalImported?.discipline,date:originalImported?.competition_date,shootingGround:originalImported?.shooting_ground};
+    if(originalImported?.import_log || isResultOnlyImport) for(const field of Object.keys(currentValues)) if(currentValues[field]!==savedValues[field]) correctedFields.add(field);
+    const importMetadataPatch = originalImported?.import_log || isResultOnlyImport ? {import_metadata:{...originalImported?.import_metadata,correctedFields:[...correctedFields]}} : {};
     if (isResultOnlyImport && !advancedSetupEnabled) {
       const { error: basicError } = await supabase
         .from("sessions")
@@ -373,6 +382,7 @@ export default function EditSessionPage() {
           leirdue_result_url: leirdueResultUrl.trim() || null,
           notes: notes.trim() || null,
           data_origin: dataOrigin,
+          ...importMetadataPatch,
           equipment_weapon_id: equipmentSelection.weaponId || null,
           equipment_ammunition_profile_id: Array.isArray(equipmentSnapshot?.ammunitions) && equipmentSnapshot.ammunitions.length > 1 ? null : equipmentSelection.ammunitionId || null,
           equipment_snapshot: equipmentSnapshot,
@@ -439,6 +449,7 @@ export default function EditSessionPage() {
         leirdue_result_url: leirdueResultUrl.trim() || null,
         notes: notes.trim() || null,
           data_origin: dataOrigin,
+          ...importMetadataPatch,
         equipment_weapon_id: equipmentSelection.weaponId || null,
         equipment_ammunition_profile_id: Array.isArray(equipmentSnapshot?.ammunitions) && equipmentSnapshot.ammunitions.length > 1 ? null : equipmentSelection.ammunitionId || null,
         equipment_snapshot: equipmentSnapshot,
@@ -683,7 +694,7 @@ export default function EditSessionPage() {
           onChange={(selection, snapshot) => { setEquipmentSelection(selection); setEquipmentSnapshot(snapshot); }}
         />}
         <SessionDataUse value={dataOrigin} onChange={setDataOrigin} />
-        {!isResultOnlyImport && <><label>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" /></>}
+        {(!isResultOnlyImport || originalImported?.import_log) && <><label>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" /></>}
         {isResultOnlyImport ? (
           <details className="optionalDetails advancedSetupDetails" open={advancedSetupEnabled} onToggle={(event) => setAdvancedSetupEnabled(event.currentTarget.open)}>
             <summary>Advanced shooting setup</summary>
