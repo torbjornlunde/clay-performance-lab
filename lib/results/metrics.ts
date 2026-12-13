@@ -34,3 +34,11 @@ export function resultQualityIssues(result: ResultNumbers) {
   if (whole(result.winning_score) && whole(result.total_targets) && result.winning_score > result.total_targets) issues.push("The winning score exceeds the target count. Check the result-list format.");
   return issues;
 }
+
+/** Recorded miss counts do not establish a final score or an actual miss rate. */
+export function missLogSummary(result: ResultNumbers, registeredMissedClays: number) {
+  const score=resultScore(result);
+  const calculatedMisses=score!==null && whole(result.total_targets) && result.total_targets>0 ? result.total_targets-score : null;
+  const coverage=calculatedMisses===null ? "unknown" : registeredMissedClays===calculatedMisses ? "complete" : registeredMissedClays<calculatedMisses ? "partial" : "inconsistent";
+  return {calculatedMisses,registeredMissedClays,coverage};
+}

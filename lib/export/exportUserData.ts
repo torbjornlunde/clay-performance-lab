@@ -4,6 +4,8 @@ import { totalMisses } from "@/lib/misses/scoring";
 
 export type ExportSession = {
   data_origin?: string | null;
+  import_log?: string | null;
+  import_metadata?: Record<string,unknown> | null;
   id: string;
   name: string;
   discipline: string;
@@ -143,7 +145,7 @@ function performancePercentage(session: ExportSession, misses: ExportMiss[]) {
 // Older imports store named metadata in a combined notes field. Extract only
 // explicitly named fields and retain the complete original text for traceability.
 function importMetadata(session: ExportSession) {
-  const notes = session.notes || "";
+  const notes = session.import_log || session.notes || "";
   const field = (name: string) => notes.match(new RegExp(`(?:^|\\. |\\n)${name}: ([^\\n]*?)(?=\\. [a-z_]+: |\\. Leirdue import: |$)`, "i"))?.[1]?.trim() || null;
   const numeric = (name: string) => { const value = field(name); return value && /^\d+$/.test(value) ? Number(value) : null; };
   const series = field("series_scores")?.split(",").map(value => /^\d+$/.test(value.trim()) ? Number(value.trim()) : null) || [];
@@ -197,6 +199,8 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     sortedSessions.map((session) => ({
       "Session ID": session.id,
       "Record type": session.data_origin || "actual",
+      "Technical import log": session.import_log || null,
+      "Structured import metadata": Object.keys(session.import_metadata || {}).length ? JSON.stringify(session.import_metadata) : null,
       "Data quality": resultQualityIssues(session).join(" ") || (session.total_targets == null ? "Target count unknown" : null),
       Date: sessionDate(session),
       Name: session.name,
@@ -205,7 +209,9 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Session type": session.session_type,
       "Shooting format": session.shooting_format || null,
       "Total targets": session.total_targets ?? null,
-      "Own score": scoreUsed(session, input.misses),
+      "Own score": session.own_score ?? null,
+      "Calculated score": session.calculated_score ?? null,
+      "Validated score used": scoreUsed(session,input.misses),
       "Winning score": session.winning_score ?? null,
       "Performance %": performancePercentage(session, input.misses),
       "Leirdue URL": session.leirdue_result_url || null,
@@ -224,7 +230,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Created at": session.created_at,
     })),
     [
-      "Session ID", "Record type",
+      "Session ID", "Record type", "Technical import log", "Structured import metadata",
       "Data quality",
       "Date",
       "Name",
@@ -233,7 +239,7 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       "Session type",
       "Shooting format",
       "Total targets",
-      "Own score",
+      "Own score", "Calculated score", "Validated score used",
       "Winning score",
       "Performance %",
       "Leirdue URL",

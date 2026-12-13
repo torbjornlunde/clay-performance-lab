@@ -11,6 +11,8 @@ export type LeirdueDuplicateSessionRow = {
   winning_score: number | null;
   leirdue_result_url: string | null;
   notes: string | null;
+  import_log?: string | null;
+  import_metadata?: Record<string,unknown> | null;
 };
 
 function numberOrNull(value: unknown) {
@@ -38,7 +40,7 @@ export function compareLeirdueDuplicate(candidate: LeirdueCandidate, row: Leirdu
   const rowIds = extractLeirdueSourceIdentifiers(row.leirdue_result_url);
   const sameUrl = Boolean(candidate.leirdueUrl && row.leirdue_result_url && candidate.leirdueUrl === row.leirdue_result_url);
   const sameSourceIds = Boolean(candidateIds.stevneId && candidateIds.listeId && candidateIds.stevneId === rowIds.stevneId && candidateIds.listeId === rowIds.listeId);
-  const sameShooter = namesLikelyMatch(noteValue(row.notes, "shooter_name") || row.name, candidate.shooterName || candidate.name);
+  const sameShooter = namesLikelyMatch((typeof row.import_metadata?.shooterName === "string" ? row.import_metadata.shooterName : noteValue(row.import_log || row.notes, "shooter_name")) || row.name, candidate.shooterName || candidate.name);
   const sameOwnScore = sameNumber(row.own_score, candidate.ownScore);
   const sameTotalTargets = sameNumber(row.total_targets, candidate.totalTargets);
   const sameWinningScore = sameNumber(row.winning_score, candidate.winningScore);

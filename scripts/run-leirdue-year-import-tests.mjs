@@ -53,7 +53,7 @@ function setup(failInsert = false, largeBatch = false) {
     'next/server': { NextResponse: { json: (data, options) => Response.json(data, options) } },
     '@supabase/supabase-js': { createClient: () => supabase },
     crypto: { randomUUID },
-    '@/lib/leirdue/normalize': { extractLeirdueSourceIdentifiers: () => ({ stevneId: '1', listeId: '2' }) },
+    '@/lib/leirdue/normalize': { extractLeirdueSourceIdentifiers: url => ({ stevneId: new URL(url).searchParams.get('stevne'), listeId: new URL(url).searchParams.get('liste_id') }) },
     '@/lib/leirdue/duplicates': { compareLeirdueDuplicate: (candidate, row) => candidate.leirdueUrl === row.leirdue_result_url && candidate.ownScore === row.own_score ? { id: row.id, exact: true, reason: 'same source and score' } : null },
     '@/lib/leirdue/saveValidation': { isLeirdueSaveCandidate: () => true, leirdueWinningScoreForInsert: (score) => score },
     '@/lib/leirdue/review': { correctedFieldNames: () => [], parsedValues: () => ({}) },
@@ -71,6 +71,11 @@ assert.deepEqual(saved.results.map((row) => row.status), ['saved', 'duplicate', 
 assert.equal(success.reads, 1, 'saved sessions are read once for the whole year');
 assert.equal(success.inserts.length, 1, 'many selected results use one atomic insert');
 assert.equal(success.inserts[0].length, 2);
+assert.equal(success.inserts[0][0].notes,null,'technical import evidence does not occupy user notes');
+assert.match(success.inserts[0][0].import_log,/source: leirdue_net/);
+assert.equal(success.inserts[0][0].import_metadata.shooterName,'Test Shooter');
+assert.ok(success.inserts[0][0].import_metadata.originalParsed);
+assert.notEqual(success.inserts[0][0].result_source_identity,success.inserts[0][1].result_source_identity,'distinct source events retain distinct identities');
 assert.equal(saved.results[0].id, success.inserts[0][0].id, 'response IDs are stable without relying on database row order');
 assert.equal(saved.results[2].id, success.inserts[0][1].id);
 

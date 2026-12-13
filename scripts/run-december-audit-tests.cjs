@@ -50,3 +50,9 @@ assert.equal(demoExport.sheets.find(s=>s.name==='Misses').rows.length,1,'demo de
 const evidenceEngine=load('lib/analysis/coachReportEvidence.ts');assert.equal(evidenceEngine.buildCoachReportEvidence({sessions:[{id:'demo',data_origin:'demo',session_type:'Competition',own_score:25,total_targets:25}]}).selectedSessions.length,0);
 const activityEngine=load('lib/competitionActivity.ts');
 assert.equal(activityEngine.buildCompetitionActivitySummary([{...corrected[0],data_origin:'actual'},{...corrected[0],id:'demo-activity',data_origin:'demo'}],2026).allTimeCompetitionCount,1,'competition activity excludes demo rows');
+const separatedImport=ex.createUserDataWorkbook({sessions:[{...corrected[0],notes:'My own note',import_log:'source: leirdue_net. placement: 4. shooter_class: A. series_scores: 25,24,23',import_metadata:{correctedFields:['ownScore']}}],misses:[],courses:[],targetDefinitions:[]}).sheets.find(sheet=>sheet.name==='Sessions').rows[0];
+assert.equal(separatedImport.Notes,'My own note');assert.equal(separatedImport.Placement,4);assert.equal(separatedImport['Technical import log'].includes('series_scores'),true);
+assert.equal(qualityMetrics.missLogSummary({own_score:20,total_targets:25},0).calculatedMisses,5);
+assert.equal(qualityMetrics.missLogSummary({own_score:20,total_targets:25},0).coverage,'partial');
+assert.equal(qualityMetrics.missLogSummary({total_targets:25},0).calculatedMisses,null);
+assert.equal(qualityMetrics.missLogSummary({own_score:20,total_targets:25},6).coverage,'inconsistent');

@@ -87,6 +87,10 @@ assert.deepEqual(patch, { own_score: 96, total_targets: 125 }, 'own score and to
 patch = source.applyableSessionPatch([{ field: 'winning_score', label: 'Winning score', currentValue: 99, sourceValue: 99, changed: false, safeToApply: true }], ['winning_score']);
 assert.deepEqual(patch, {}, 'no-change source returns stable empty patch');
 
+assert.equal(source.matchLeirdueSourceCandidate({...baseSession,notes:null,import_log:baseSession.notes},[candidate])?.shooterName,'Test Shooter','separate technical log preserves safe source identity');
+assert.equal(source.sourceFieldIsProtected({...baseSession,import_metadata:{correctedFields:['ownScore']}},'own_score'),true);
+assert.equal(source.sourceFieldIsProtected({...baseSession,import_log:baseSession.notes+'. user_corrected_fields: totalTargets'},'total_targets'),true);
+assert.deepEqual(source.applyableSessionPatch([{field:'own_score',label:'Own score',currentValue:95,sourceValue:96,changed:true,safeToApply:true}],['own_score'],{...baseSession,import_metadata:{correctedFields:['ownScore']}}),{},'a stale stored safe flag cannot overwrite a later manual protection');
 rmSync('.leirdue-source-refresh-test-build', { recursive: true, force: true });
 rmSync('.leirdue-source-refresh-test-tsconfig.json', { force: true });
 console.log('Leirdue source refresh tests passed');

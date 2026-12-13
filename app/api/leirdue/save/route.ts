@@ -89,7 +89,7 @@ export async function POST(request: Request) {
   // successful insert below so later candidates in this request still see it.
   const { rows: existingRows, error: duplicateReadError } = await readAllSharedRows<LeirdueDuplicateSessionRow>(async (start, end) => supabase
     .from("sessions")
-    .select("id,name,discipline,competition_date,own_score,total_targets,winning_score,leirdue_result_url,notes")
+    .select("id,name,discipline,competition_date,own_score,total_targets,winning_score,leirdue_result_url,notes,import_log,import_metadata")
     .eq("user_id", userData.user.id)
     .order("id", { ascending: true })
     .range(start, end));
@@ -130,8 +130,9 @@ export async function POST(request: Request) {
 
     const importedAt = new Date().toISOString();
     const notes = sourceNotes(candidate, importedAt);
+    const ids = extractLeirdueSourceIdentifiers(url);
     const id = randomUUID();
-    const row = { id, user_id: userData.user.id, session_type: "Competition" as const, name: candidate.name.trim(), discipline: candidate.discipline, competition_date: candidate.date, shooting_ground: candidate.shootingGround?.trim() || null, total_targets: totalTargets, own_score: ownScore, winning_score: winningScore, leirdue_result_url: url, notes, shooting_format: null, course_count: null };
+    const row = { id, user_id: userData.user.id, session_type: "Competition" as const, name: candidate.name.trim(), discipline: candidate.discipline, competition_date: candidate.date, shooting_ground: candidate.shootingGround?.trim() || null, total_targets: totalTargets, own_score: ownScore, winning_score: winningScore, leirdue_result_url: url, notes: null, import_log: notes, import_metadata: { provider: "leirdue_net", importedAt, shooterName: candidate.shooterName || null, sourceUrl: url, stevneId: ids.stevneId, listeId: ids.listeId, listType: candidate.listType, seriesScores: candidate.reviewedSeriesScores || candidate.seriesScores || [], placement: candidate.placement ?? null, shooterClass: candidate.shooterClass || null, correctedFields: correctedFieldNames(candidate), originalParsed: parsedValues(candidate), confidence: candidate.confidence }, result_source_provider: "leirdue_net", result_source_competition_id: ids.stevneId, result_source_url: url, result_source_identity: [ids.stevneId, ids.listeId, candidate.shooterName?.normalize("NFKC").toLowerCase().trim(), candidate.date, candidate.discipline].join(":"), shooting_format: null, course_count: null };
     pendingInserts.push({ resultIndex: results.length, row });
     pendingIds.add(id);
     results.push({ clientCandidateId: candidate.clientCandidateId, candidate, status: "saved", id });
