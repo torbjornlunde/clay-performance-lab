@@ -109,3 +109,5 @@ assert.match(page, /What to work on/, 'shooter view gives priorities');
 assert.match(page, /How to train it/, 'shooter view gives training options');
 assert.match(page, /Coach brief/, 'coach view remains distinct');
 console.log('coach report AI focused tests passed');
+
+assert.equal(__test.sanitizeEvidencePacket({observedFacts:Array.from({length:301},(_,id)=>({id}))}).observedFacts.length,301,"long histories are never silently truncated to 200 evidence rows");

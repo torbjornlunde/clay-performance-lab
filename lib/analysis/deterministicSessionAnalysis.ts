@@ -1,3 +1,4 @@
+import { resultScore } from "../results/metrics";
 import { isStatisticalSession } from "../results/provenance";
 import { postTargetUnitLabel } from "../disciplines";
 import { normalizeLeirdueDisciplineLabel } from "../leirdue/normalize";
@@ -32,6 +33,9 @@ export type AnalysisMiss = {
   direction?: string | null;
   where_miss?: string | null;
   main_reason?: string | null;
+  first_main_reason?: string | null;
+  second_main_reason?: string | null;
+  is_reversed_order?: boolean | null;
   target_read?: string | null;
   missed_target?: string | null;
   created_at?: string | null;
@@ -138,6 +142,7 @@ export type ClayAtom = {
   positionInPresentation: number | null;
   setup?: PostTargetAnalysisRow;
   source: "target_position" | "presentation";
+  shotPosition?:number|null;
 };
 
 function targetRowsForPresentation(targets: PostTargetAnalysisRow[], post: number, presentation: number | null | undefined) {
@@ -154,28 +159,29 @@ function atomFromRow(row: PostTargetAnalysisRow | undefined, source: ClayAtom["s
 export function expandMissToClayAtoms(miss: AnalysisMiss, targets: PostTargetAnalysisRow[]) {
   const post = Number(miss.course_number || 0);
   if (!post) return { atoms: [] as ClayAtom[], ambiguous: true };
-  if (miss.target_position) {
+  if (miss.target_position && !String(miss.missed_target || "").toLowerCase().includes("both")) {
     const setup = targets.find(t => Number(t.post_number) === post && Number(t.target_position) === Number(miss.target_position));
     return {
-      atoms: [{ postNumber: post, targetPosition: Number(miss.target_position), presentationNumber: setup?.presentation_number ?? miss.target_number ?? null, positionInPresentation: setup?.position_in_presentation ?? null, setup, source: "target_position" as const }],
+      atoms: [{ postNumber: post, targetPosition: Number(miss.target_position), presentationNumber: setup?.presentation_number ?? miss.target_number ?? null, positionInPresentation: setup?.position_in_presentation ?? null, shotPosition: setup?.position_in_presentation ? (miss.is_reversed_order ? 3-setup.position_in_presentation : setup.position_in_presentation) : null, setup, source: "target_position" as const }],
       ambiguous: false,
     };
   }
-  const rows = targetRowsForPresentation(targets, post, miss.target_number);
+  const positioned=miss.target_position ? targets.find(t=>t.post_number===post && t.target_position===miss.target_position) : null;
+  const rows = targetRowsForPresentation(targets, post, positioned?.presentation_number ?? miss.target_number);
   const missed = String(miss.missed_target || "").toLowerCase();
   if (missed.includes("both")) {
     const first = rows.find(r => r.position_in_presentation === 1);
     const second = rows.find(r => r.position_in_presentation === 2);
     const atoms = [first && atomFromRow(first, "presentation"), second && atomFromRow(second, "presentation")].filter(Boolean) as ClayAtom[];
-    return { atoms, ambiguous: atoms.length !== 2 };
+    return { atoms:atoms.map(atom=>({...atom,shotPosition:miss.is_reversed_order ? 3-atom.positionInPresentation! : atom.positionInPresentation})), ambiguous: atoms.length !== 2 };
   }
   if (missed.includes("first")) {
-    const atom = atomFromRow(rows.find(r => r.position_in_presentation === 1) as PostTargetAnalysisRow, "presentation");
-    return { atoms: atom ? [atom] : [], ambiguous: !atom };
+    const atom = atomFromRow(rows.find(r => r.position_in_presentation === (miss.is_reversed_order ? 2 : 1)) as PostTargetAnalysisRow, "presentation");
+    return { atoms: atom ? [{...atom,shotPosition:1}] : [], ambiguous: !atom };
   }
   if (missed.includes("second")) {
-    const atom = atomFromRow(rows.find(r => r.position_in_presentation === 2) as PostTargetAnalysisRow, "presentation");
-    return { atoms: atom ? [atom] : [], ambiguous: !atom };
+    const atom = atomFromRow(rows.find(r => r.position_in_presentation === (miss.is_reversed_order ? 1 : 2)) as PostTargetAnalysisRow, "presentation");
+    return { atoms: atom ? [{...atom,shotPosition:2}] : [], ambiguous: !atom };
   }
   if (missed.includes("single")) {
     const row = rows.length === 1 ? rows[0] : rows.find(r => r.presentation_type === "single");
@@ -200,6 +206,32 @@ function uniqueClayAtoms(expanded: Array<{ atoms: ClayAtom[]; ambiguous: boolean
   return { atoms: [...unique.values()], duplicateCount, ambiguousRows };
 }
 
+/** One reason per missed clay, retaining unknown causes and double-miss detail. */
+export function missCauseValues(miss:AnalysisMiss) {
+  const shared=key(miss.main_reason);
+  if(miss.missed_target==="Both targets in pair") return [key(miss.first_main_reason)||shared,key(miss.second_main_reason)||shared];
+  return [key(miss.missed_target==="Second target in pair" ? miss.second_main_reason : miss.first_main_reason)||shared];
+}
+
+/** Failure rates require reconciled missed clays and reviewed complete exposure. */
+export function buildTargetExposure(input:{total:number|null;score:number|null;misses:AnalysisMiss[];targets:PostTargetAnalysisRow[];reviewedComplete:boolean}) {
+  const mapping=uniqueClayAtoms(input.misses.map(miss=>expandMissToClayAtoms(miss,input.targets)));
+  const coordinates=new Set(input.targets.map(row=>`${row.post_number}:${row.target_position}`));
+  const posts=new Map<number,number[]>();
+  for(const row of input.targets) if(row.post_number && row.target_position){const positions=posts.get(row.post_number)||[];positions.push(row.target_position);posts.set(row.post_number,positions);}
+  const contiguous=[...posts.values()].every(positions=>positions.reduce((max, position)=>Math.max(max,position),0)===positions.length) && posts.size===[...posts.keys()].reduce((max,post)=>Math.max(max,post),0);
+  const completeSetup=input.total!==null && input.total>0 && input.targets.length===input.total && coordinates.size===input.total && contiguous && input.targets.every(row=>Number.isInteger(row.post_number)&&Number(row.post_number)>0&&Number.isInteger(row.target_position)&&Number(row.target_position)>0);
+  const expected=input.score!==null && input.total!==null ? input.total-input.score : null;
+  const completeMissLog=expected!==null && Number.isInteger(expected) && expected>=0 && expected===totalMisses(input.misses) && mapping.atoms.length===expected && mapping.ambiguousRows===0 && mapping.duplicateCount===0;
+  const groups=new Map<string,{targetType:string;programmed:number;recordedMisses:number}>();
+  let classified=0;
+  for(const row of input.targets){const label=key(row.target_type);if(!label)continue;classified++;const group=groups.get(label)||{targetType:label,programmed:0,recordedMisses:0};group.programmed++;groups.set(label,group);}
+  for(const atom of mapping.atoms){const label=key(atom.setup?.target_type);if(label && groups.has(label))groups.get(label)!.recordedMisses++;}
+  const ratesSupported=completeSetup && completeMissLog && classified===input.total && input.reviewedComplete;
+  return {programmedTargets:input.targets.length,classifiedTargets:classified,unknownCharacteristics:input.targets.length-classified,completeSetup,completeMissLog,ratesSupported,
+    groups:[...groups.values()].map(group=>({...group,presented:ratesSupported?group.programmed:null,missRate:ratesSupported?group.recordedMisses/group.programmed:null}))};
+}
+
 export function buildDeterministicSessionAnalysis(input: {
   session: AnalysisSession;
   misses: AnalysisMiss[];
@@ -213,11 +245,11 @@ export function buildDeterministicSessionAnalysis(input: {
 }) {
   const postTargets = input.postTargets || [];
   const weightedMisses = totalMisses(input.misses);
-  const totalTargets = input.scorecardImport?.reviewed_total_targets ?? input.session.total_targets ?? null;
-  const rawScore = input.scorecardImport?.reviewed_hits ?? input.session.own_score;
-  const score = typeof rawScore === "number" && Number.isFinite(rawScore) && rawScore >= 0 && (totalTargets === null || rawScore <= totalTargets) ? rawScore : null;
+  const totalTargets = input.session.total_targets ?? input.scorecardImport?.reviewed_total_targets ?? null;
+  const rawScore = input.session.own_score ?? input.scorecardImport?.reviewed_hits;
+  const score = resultScore({own_score:rawScore,total_targets:totalTargets});
   const calculatedMisses = score !== null && totalTargets !== null ? totalTargets - score : null;
-  const missTotal = input.scorecardImport?.reviewed_misses ?? calculatedMisses ?? weightedMisses;
+  const missTotal = calculatedMisses ?? input.scorecardImport?.reviewed_misses ?? weightedMisses;
   const missLogCoverage = calculatedMisses === null ? "unknown" : weightedMisses === calculatedMisses ? "complete" : weightedMisses < calculatedMisses ? "partial" : "inconsistent";
   const currentPct = score !== null ? hitPct(score, totalTargets || 0) : null;
   const findings: string[] = [];
@@ -275,26 +307,28 @@ export function buildDeterministicSessionAnalysis(input: {
   }
   if (input.misses.length && ambiguousClayCount > 0) missingData.push(`${ambiguousClayCount} reviewed misses could not be mapped to exact target positions from the available target setup.`);
   if (input.misses.length && mappedCount < missTotal) missingData.push("Target descriptions are missing for some imported misses, so target type, direction and pair-position patterns are limited.");
-  const posEntries = count(patternAtoms.map(x => x.positionInPresentation === 1 ? "first target" : x.positionInPresentation === 2 ? "second target" : null));
+  const posEntries = count(patternAtoms.map(x => x.shotPosition === 1 ? "first target" : x.shotPosition === 2 ? "second target" : null));
   const topPos = topSupported(posEntries, patternMappedCount);
   if (topPos) findings.push(`${topPos[1]} mapped misses were on the ${topPos[0]} of a presentation.`);
   const label = topSupported(count(patternAtoms.map(x => key(x.setup?.target_label))), patternMappedCount);
   if (label) findings.push(`Target ${label[0]} was missed ${label[1]} times in mapped misses.`);
   const direction = topSupported(count(patternAtoms.map(x => key(x.setup?.direction))), patternMappedCount);
   if (direction) findings.push(`${direction[1]} mapped misses involved ${direction[0]} targets.`);
+  const targetExposure=buildTargetExposure({total:totalTargets,score,misses:input.misses,targets:postTargets,reviewedComplete:Boolean(input.scorecardImport && input.scorecardImport.reviewed_hits===score && input.scorecardImport.reviewed_total_targets===totalTargets && input.scorecardImport.reviewed_hits+input.scorecardImport.reviewed_misses===input.scorecardImport.reviewed_total_targets)});
+  for(const group of targetExposure.groups) if(group.missRate!==null) findings.push(`${group.targetType}: ${group.recordedMisses}/${group.presented} reviewed presented clays missed (${pct(group.missRate*100)}).`);
   const targetType = topSupported(count(patternAtoms.map(x => key(x.setup?.target_type))), patternMappedCount);
   if (targetType) findings.push(`${targetType[1]} mapped misses involved ${targetType[0]} targets.`);
 
-  const reasonEntries = count(input.misses.map(m => key(m.main_reason)));
+  const reasonEntries = count(input.misses.flatMap(missCauseValues));
   const whereEntries = count(input.misses.map(m => key(m.where_miss)));
-  const reason = topSupported(reasonEntries, input.misses.length);
+  const reason = topSupported(reasonEntries, weightedMisses);
   if (reason) findings.push(`Manual miss reason pattern: ${reason[0]} (${reason[1]} misses).`);
   const where = topSupported(whereEntries, input.misses.length);
   if (where) findings.push(`Manual miss location pattern: ${where[0]} (${where[1]} misses).`);
   if (!reasonEntries.length && !whereEntries.length && input.misses.length) missingData.push("Manual miss reasons have not been added; imported placeholder values are ignored instead of treated as findings.");
 
   if (topPost) recommendations.push({ title: `Recreate ${unitLabel} ${topPost[0]} first.`, evidence: `It contained ${topPost[1]} mapped misses from the reviewed scorecard.` });
-  if (topPos) recommendations.push({ title: `Practise transitions into the ${topPos[0]}.`, evidence: `${topPos[1]} mapped misses occurred in that proven presentation position.` });
+  if (topPos && missLogCoverage === "complete") recommendations.push({ title: `Practise transitions into the ${topPos[0]}.`, evidence: `${topPos[1]} mapped misses occurred in that proven presentation position.` });
   if (!postTargets.length && input.misses.length) recommendations.push({ title: "Add target descriptions for the mapped scorecard positions.", evidence: "Without available target setup, direction, speed and target-type repeats cannot be proven." });
   if (!recommendations.length && input.misses.length) recommendations.push({ title: "Repeat the most common mapped presentations from this reviewed scorecard.", evidence: "The scorecard gives missed target positions, while incomplete manual miss details are treated as missing evidence." });
   const evidencePriority = [
@@ -346,6 +380,7 @@ export function buildDeterministicSessionAnalysis(input: {
   return {
     summary: { score, totalTargets, registeredMisses: weightedMisses, calculatedMisses, missLogCoverage, hitPercentage: currentPct, misses: missTotal, mappedMisses: mappedCount, ambiguousMisses: ambiguousClayCount, duplicateMappedMisses: unique.duplicateCount, inconsistentMapping },
     findings,
+    targetExposure,
     competitionComparison,
     trainingComparison,
     winningScore,

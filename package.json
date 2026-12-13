@@ -66,7 +66,8 @@
     "test:shooter-identity": "node scripts/run-shooter-identity-tests.mjs",
     "test:competition-result-claim": "node scripts/run-competition-result-claim-tests.mjs",
     "test:score-sheet-offline": "node scripts/run-score-sheet-offline-tests.mjs",
-    "test:reflection-evidence": "node scripts/run-reflection-evidence-tests.mjs"
+    "test:reflection-evidence": "node scripts/run-reflection-evidence-tests.mjs",
+    "test:read-rows": "node scripts/run-read-rows-tests.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",

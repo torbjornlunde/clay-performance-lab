@@ -46,7 +46,7 @@ assert(reflectionTraining.includes('self-reported context, not a proven cause'),
 assert(reflectionTraining.includes('reviewed AI hypothesis') && reflectionTraining.includes('not a proven cause'),'AI-only recommendation is qualified and non-causal');
 
 const threeObservedMisses=[1,2,3].map((target_position,index)=>({course_number:1,target_position,target_number:index+1,missed_target:'Single target'}));
-result=a.buildDeterministicSessionAnalysis({session:{...baseSession,total_targets:5,post_count:1,targets_per_post:5},scorecardImport:{...imports,reviewed_total_targets:5,reviewed_hits:2,reviewed_misses:3},misses:threeObservedMisses,postTargets:[{post_number:1,target_position:1,position_in_presentation:2},{post_number:1,target_position:2,position_in_presentation:2},{post_number:1,target_position:3,position_in_presentation:2}],history:[],includePrivateNotes:true,privateNotes:[{note_scope:'session',body:'reflection'}],reflectionEvidence,reflectionEvidenceSources:[noteSource]});
+result=a.buildDeterministicSessionAnalysis({session:{...baseSession,own_score:2,total_targets:5,post_count:1,targets_per_post:5},scorecardImport:{...imports,reviewed_total_targets:5,reviewed_hits:2,reviewed_misses:3},misses:threeObservedMisses,postTargets:[{post_number:1,target_position:1,position_in_presentation:2},{post_number:1,target_position:2,position_in_presentation:2},{post_number:1,target_position:3,position_in_presentation:2}],history:[],includePrivateNotes:true,privateNotes:[{note_scope:'session',body:'reflection'}],reflectionEvidence,reflectionEvidenceSources:[noteSource]});
 assert.equal(result.recommendations.length,3,'training focus remains capped at three priorities');
 assert(result.recommendations[0].evidence.includes('reviewed scorecard') && result.recommendations[1].evidence.includes('proven presentation position'),'observed priorities are selected before reflection evidence');
 assert(result.recommendations.every(x=>!x.evidence.includes('reviewed AI hypothesis')),'observed scorecard priorities outrank reviewed reflection evidence');
@@ -129,3 +129,25 @@ const unknown = a.buildDeterministicSessionAnalysis({session:{...baseSession,own
 assert.equal(unknown.summary.score,null,'missing score cannot be derived from an empty miss log');
 assert.equal(unknown.summary.hitPercentage,null);
 assert.equal(unknown.summary.missLogCoverage,'unknown');
+
+// Exposure denominators matter: a rarer type can have fewer misses but a higher failure rate.
+const exposureTargets=Array.from({length:100},(_,i)=>({post_number:1,target_position:i+1,presentation_number:i+1,presentation_type:'single',position_in_presentation:1,target_type:i<10?'Battue':'Standard'}));
+const exposureMisses=[1,2,11,12,13,14,15,16,17,18].map(position=>({course_number:1,target_position:position,target_number:position,missed_target:'Single target'}));
+const exposureInput={total:100,score:90,targets:exposureTargets,misses:exposureMisses,reviewedComplete:true};
+let exposure=a.buildTargetExposure(exposureInput);
+assert.equal(exposure.ratesSupported,true);
+assert.equal(exposure.groups.find(g=>g.targetType==='Battue').missRate,0.2);
+assert.equal(exposure.groups.find(g=>g.targetType==='Standard').missRate,8/90);
+assert.equal(a.buildTargetExposure({...exposureInput,misses:exposureMisses.slice(1)}).ratesSupported,false,'partial logs never yield failure rates');
+assert.equal(a.buildTargetExposure({...exposureInput,reviewedComplete:false}).ratesSupported,false,'a planned setup is not reviewed exposure');
+assert.equal(a.buildTargetExposure({...exposureInput,targets:exposureTargets.map((t,i)=>i===99?{...t,target_type:'Unknown'}:t)}).ratesSupported,false,'unknown characteristics remain unknown');
+assert.equal(a.buildTargetExposure({...exposureInput,targets:[...exposureTargets.slice(0,99),exposureTargets[0]]}).ratesSupported,false,'duplicate target coordinates cannot establish complete exposure');
+assert.equal(a.buildTargetExposure({...exposureInput,misses:[...exposureMisses,exposureMisses[0]]}).ratesSupported,false,'duplicate miss coordinates are inconsistent');
+const pair=[{post_number:1,target_position:1,presentation_number:1,position_in_presentation:1,target_type:'Rabbit'},{post_number:1,target_position:2,presentation_number:1,position_in_presentation:2,target_type:'Standard'}];
+assert.equal(a.expandMissToClayAtoms({course_number:1,target_position:1,target_number:1,missed_target:'Both targets in pair'},pair).atoms.length,2,'both plus a coordinate still represents two missed clays');
+assert.equal(a.expandMissToClayAtoms({course_number:1,target_number:1,missed_target:'First target in pair',is_reversed_order:true},pair).atoms[0].targetPosition,2,'reverse order maps first shot to second physical target');
+assert.deepEqual(a.missCauseValues({course_number:1,target_number:1,missed_target:'Both targets in pair',main_reason:'Unknown',first_main_reason:'Behind',second_main_reason:'Low'}),['Behind','Low']);
+assert.deepEqual(a.missCauseValues({course_number:1,target_number:1,missed_target:'Both targets in pair',main_reason:'Unknown',first_main_reason:'Behind'}),['Behind',null],'unknown second cause is not borrowed from the first');
+console.log('Exposure, reversed order and per-clay cause regressions passed.');
+
+assert.equal(a.buildDeterministicSessionAnalysis({session:{...baseSession,own_score:17},scorecardImport:imports,misses:[],postTargets:[]}).summary.score,17,"a historical scorecard cannot override a corrected session score");
