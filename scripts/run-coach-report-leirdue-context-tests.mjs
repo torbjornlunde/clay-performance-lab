@@ -103,3 +103,18 @@ assert.equal(partial.rows.length, 1, 'partial table failure does not discard suc
 const separateEvents = buildLeirdueFieldContext({ ...session, name: 'Event', own_score: 90 }, [{ event_id: null, liste_id: null, normalized_name: 'same', placement: 1, score: 90, discipline: 'Leirduesti', event_date: '2026-07-01', event_title: 'Event A', source_url: 'event-a', validation_status: 'valid' }, { event_id: null, liste_id: null, normalized_name: 'same', placement: 1, score: 90, discipline: 'Leirduesti', event_date: '2026-07-01', event_title: 'Event B', source_url: 'event-b', validation_status: 'valid' }]);
 assert.equal(separateEvents.fieldSize, 2, 'separate events are not collapsed by deduplication fallback');
 console.log('coach report Leirdue context focused tests passed');
+let lookups=0;
+const sharedFixture=supabaseFixture({leirdue_shared_shooter_results:rows,leirdue_parsed_result_cache:[]});
+const counted={from(table){lookups++;return sharedFixture.from(table)}};
+const repeatedSessions=Array.from({length:62},(_,id)=>({...session,id:String(id)}));
+const coalesced=await fetchCoachReportLeirdueContext(counted,repeatedSessions);
+assert.equal(coalesced.rows.length,10);
+assert(lookups<=8,`repeated source lookups are coalesced, not repeated per session (${lookups} queries)`);
+const firstRequestQueries=lookups;
+await fetchCoachReportLeirdueContext(counted,repeatedSessions);
+assert.equal(lookups,firstRequestQueries*2,'lookup cache is request-local and never reused across authenticated requests');
+const cancelContext=new AbortController();cancelContext.abort();
+let cancelledQueries=0;
+await fetchCoachReportLeirdueContext({from(){cancelledQueries++;throw Error('must not query')}},repeatedSessions,cancelContext.signal);
+assert.equal(cancelledQueries,0,'cancelled enrichment does not begin further database work');
+console.log('Repeated-field request coalescing and cancellation regressions passed.');

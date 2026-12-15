@@ -11,13 +11,13 @@ Audit resumed: 2026-12-15. Verified starting `main` and production: `cce5304249c
 | Test/demo provenance | #340: excluded from statistics, retained in history/export | Prior production check: 66 exported records, 65 statistical sessions, 62 competitions; recheck this audit |
 | Source metadata and correction protection | #341: separate import log, structured metadata, manual notes and protected corrections | Recheck correction and source-refresh interaction |
 | Lab evidence | #342: reconciled miss counts, reviewed exposure requirements, full paged history, per-clay causes | Remaining refresh issue below; no technical conclusions from result-only records |
-| Cross-method duplicate review | #343: manual/quick/import review, source identity independent of mutable scores | P2 review finding still blocks signoff until fixed and deployed |
+| Cross-method duplicate review | #343: manual/quick/import review, source identity independent of mutable scores | P2 fixed/deployed in #344; current full import E2E remains pending |
 
 These entries describe shipped code and previously recorded verification, not fresh passes of every gate in this audit.
 
 ## Current blocking findings
 
-1. #343 review thread `PRRT_kwDOSrG5Rc7Db8vX`: provenance filtering hides exact Leirdue identities in Test/Demo sessions, while database uniqueness applies to every record. Fix exact identity lookup before filtering potential matches. Test a mixed batch containing an excluded existing import and a genuinely new result. Preserve the stored identity when user-editable event fields change. Do not alter the uniqueness index or reactivate excluded records.
+1. **Resolved in #344**, deployed as `03b46eed2f218ad173d34946de950d0d75854cc4` (READY verified 2026-12-15): exact Leirdue identity is checked before provenance filtering. Real comparator + batch-endpoint regressions pass for Test/Demo, corrected metadata and a mixed fresh-result batch. Original #343 review thread `PRRT_kwDOSrG5Rc7Db8vX` is resolved. No data/index changes.
 2. `Refresh data details` waits for optional Leirdue field context before updating the local evidence snapshot. Investigate request/state handling and sequential cache lookups; local evidence must not depend on remote enrichment, and stale optional responses must not overwrite a newer selection. A timeout alone is insufficient.
 
 ## Release gates and evidence required
@@ -33,7 +33,7 @@ These entries describe shipped code and previously recorded verification, not fr
 | PWA/field recovery | Intended offline functions, interrupted writes, reload, reconnect, queue/conflict recovery | Pending; local-only state must never be called synced |
 | Account lifecycle | Signup, confirmation, login, expiry, reset, logout, export, privacy controls | Pending; credential/password actions require appropriate user control |
 | XLSX/privacy | Genuine OOXML, structured source fields, valid totals, large/empty/incomplete data, owner isolation | Automated coverage exists; fresh export and Numbers/Excel/Sheets field checks pending |
-| Review/deployment | Critical findings resolved, final-head checks green, production revision verified | P2 open at audit start |
+| Review/deployment | Critical findings resolved, final-head checks green, production revision verified | P2 from #343 resolved by deployed #344; current audit continues |
 
 ## Scope and release decision
 
