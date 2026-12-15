@@ -55,3 +55,7 @@ Do not change public beta/v1 messaging until the gates have documented passing e
 ## Additional live analysis finding
 
 The full-history AI response made an unsupported exclusion of timing as a primary issue from an absence of a clear phase pattern. This is a current release blocker. The follow-up evidence-boundary change separates broad/self-reported labels from specific technical observations, withholds unsupported phase/exposure inference input, and generates a deterministic observation plan instead of technical AI when specific repeated observations are insufficient. Original fixture: 106 unknown clays, 17 broad-labelled clays, zero specific technical observations. Production generation must be rechecked after this change is deployed; see `docs/lab-evidence-boundaries.md`.
+
+## Privileged identity correction
+
+Production signup currently returns an immediate session without email confirmation. Applied `20261215091824_guard_privileged_auth_identities.sql` removes automatic email-derived owner/admin grants, preserves existing approved roles and requires explicit authorized promotion. The real-role, rolled-back regression passed; admin UI no longer promotes reserved-address claimants on ordinary approval. See `docs/privileged-identity-guard.md`. Email confirmation/recovery/lifecycle gates remain open.

@@ -116,3 +116,10 @@ export function isProtectedOwnerEmail(email: string | null | undefined) {
   const normalizedEmail = normalizeAccessEmail(email);
   return OWNER_EMAILS.some((ownerEmail) => ownerEmail === normalizedEmail);
 }
+
+// A reserved address is not proof of an existing privileged identity.
+export function isProtectedOwnerProfile(
+  profile: Pick<UserAccessProfile, "email" | "access_status" | "system_role">,
+) {
+  return profile.access_status === "approved" && profile.system_role === "owner" && isProtectedOwnerEmail(profile.email);
+}
