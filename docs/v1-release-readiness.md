@@ -18,7 +18,8 @@ These entries describe shipped code and previously recorded verification, not fr
 ## Current blocking findings
 
 1. **Resolved in #344**, deployed as `03b46eed2f218ad173d34946de950d0d75854cc4` (READY verified 2026-12-15): exact Leirdue identity is checked before provenance filtering. Real comparator + batch-endpoint regressions pass for Test/Demo, corrected metadata and a mixed fresh-result batch. Original #343 review thread `PRRT_kwDOSrG5Rc7Db8vX` is resolved. No data/index changes.
-2. `Refresh data details` waits for optional Leirdue field context before updating the local evidence snapshot. Investigate request/state handling and sequential cache lookups; local evidence must not depend on remote enrichment, and stale optional responses must not overwrite a newer selection. A timeout alone is insufficient.
+2. **Fixed and deployed in #345** as `d7b5b7dce21a285b96a5a8231d29791bf77b90c5` (READY verified 2026-12-15): local evidence refresh has no auth/network dependency; stale optional requests are cancelled/ignored; repeated cache queries are coalesced. All 62 test/safety commands, typecheck and production build passed. Current browser refresh interaction recheck is pending.
+3. **Internal profile RPC exposure found and closed** during account/privacy audit: anonymous callers could obtain the fixture account profile through the arbitrary-user helper. Applied migration `20261215080722_restrict_internal_profile_rpc.sql` removes direct API access while preserving signup, own-profile and admin wrappers. Real-role transaction regression passed; details in `docs/access-profile-rpc-privacy.md`.
 
 ## Release gates and evidence required
 
@@ -42,3 +43,11 @@ Assess old issues/PRs against actual code before marking work missing or merging
 The December 11 anonymized fixtures remain the pre-correction baseline: 65 sessions, 62 competitions, 3 training, mean winner-relative performance 90.284723%, 122 miss records representing 123 missed clays. Source-confirmed corrections must be tracked separately. Three historical target counts still lack unambiguous original evidence; unknown remains unknown.
 
 Do not change public beta/v1 messaging until the gates have documented passing evidence or an explicitly accepted non-blocking limitation. No database migration is required for this audit document or the exact-source-identity correction.
+
+## Current audit evidence (2026-12-15)
+
+- All 62 test/safety commands passed on the #345 code: 60 test scripts plus score-sheet safety and theme regression. Typecheck and production build passed.
+- Actual database: `export_owner_isolation.sql` and `session_provenance_owner.sql` passed with real authenticated/anon roles and rolled-back fixtures.
+- Production browser: All time Competition shows 62 results / competitions; Training is separate and has two scored results (missing scores are not manufactured). The training-volume panel uses additional training record models and needs its terminology reconciled with session-table counts.
+- Manual Competition: entering existing XXL Cup 2026 / 2026-11-29 / Compak / 72 of 75 paused before inserting and linked the existing session. Existing session opens with 72/75, winner 73, 98.6%, three calculated misses and zero logged missed clays.
+- Current native Numbers, phone/PWA, full account lifecycle and first/cached year-search checks remain unverified. No v1 signoff.
