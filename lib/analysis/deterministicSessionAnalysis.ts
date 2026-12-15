@@ -34,6 +34,8 @@ export type AnalysisMiss = {
   target_type?: string | null;
   direction?: string | null;
   where_miss?: string | null;
+  first_where_miss?: string | null;
+  second_where_miss?: string | null;
   main_reason?: string | null;
   first_main_reason?: string | null;
   second_main_reason?: string | null;

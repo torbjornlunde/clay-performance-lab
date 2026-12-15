@@ -59,3 +59,7 @@ The full-history AI response made an unsupported exclusion of timing as a primar
 ## Privileged identity correction
 
 Production signup currently returns an immediate session without email confirmation. Applied `20261215091824_guard_privileged_auth_identities.sql` removes automatic email-derived owner/admin grants, preserves existing approved roles and requires explicit authorized promotion. The real-role, rolled-back regression passed; admin UI no longer promotes reserved-address claimants on ordinary approval. See `docs/privileged-identity-guard.md`. Email confirmation/recovery/lifecycle gates remain open.
+
+## Supported observations follow-up
+
+Two post-merge #347 findings were confirmed: the technical gate used reason values unavailable in normal logging, and the causal text check rejected safe uncertainty wording. The follow-up uses actual per-clay location fields in separate comparable observation groups, preserves unknown causes, and permits explicit negation while rejecting affirmative unsupported exclusions. Miss logger/edit defaults are now unknown instead of Behind/Technical/Normal. Historical values are retained and flagged as self-recorded observations potentially affected by old defaults. See `docs/lab-supported-observations.md`; production verification remains required.

@@ -13,3 +13,9 @@ export function missCauseValues(miss:CauseFields) {
   if(miss.missed_target==="Second target in pair") return [perClay(miss.second_main_reason,miss.main_reason)];
   return [knownMissValue(miss.main_reason)];
 }
+
+type ObservationFields={missed_target?:string|null;where_miss?:string|null;first_where_miss?:string|null;second_where_miss?:string|null};
+/** Location is a recorded observation, never an inferred technical cause. */
+export function missObservationValues(miss:ObservationFields) {
+  return missCauseValues({missed_target:miss.missed_target,main_reason:miss.where_miss,first_main_reason:miss.first_where_miss,second_main_reason:miss.second_where_miss});
+}

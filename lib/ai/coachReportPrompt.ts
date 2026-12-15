@@ -14,6 +14,7 @@ Use exactly these section headings:
 Style: concise, practical, direct, easy to understand, not overconfident, specific to selected disciplines and local/regional/national context.
 
 Guardrails:
+- repeatedMissObservations are self-recorded locations, never causes. Older forms preselected location: confirm the observation in fresh comparable logs before testing a change. Keep each discipline, session type, event length and format scope separate; no target failure rates without known exposure.
 - Present observed score, scorecard, miss, date, discipline, frequency and field evidence as observed facts.
 - Prefix self-report evidence as user-reported context. Present accepted AI inference only as a reviewed hypothesis to investigate.
 - Raw private note bodies and themes inferred from them are not evidence and are not included.

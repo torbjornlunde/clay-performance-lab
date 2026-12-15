@@ -3,8 +3,8 @@ import {execSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 execSync('npx tsc lib/analysis/sessionAnalysis.ts lib/misses/evidence.ts lib/ai/evidencePolicy.ts --ignoreConfig --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --outDir /tmp/cpl-miss-boundaries-tests --skipLibCheck',{stdio:'inherit'});
 const {analyzeMisses}=await import('/tmp/cpl-miss-boundaries-tests/analysis/sessionAnalysis.js');
-const {missCauseValues}=await import('/tmp/cpl-miss-boundaries-tests/misses/evidence.js');
-const {technicalTestSupported,assertNoUnsupportedCausalExclusion}=await import('/tmp/cpl-miss-boundaries-tests/ai/evidencePolicy.js');
+const {missCauseValues,missObservationValues}=await import('/tmp/cpl-miss-boundaries-tests/misses/evidence.js');
+const {technicalTestSupported,assertNoUnsupportedCausalExclusion,buildObservationInsights}=await import('/tmp/cpl-miss-boundaries-tests/ai/evidencePolicy.js');
 const miss={course_number:1,plate:null,target_number:1,target_type:'Report pair',missed_target:'Both targets in pair',main_reason:'Technical',first_main_reason:'Behind',second_main_reason:'Unknown'};
 assert.deepEqual(missCauseValues(miss),['Behind',null]);
 const pair=analyzeMisses([miss]);
@@ -21,8 +21,22 @@ assert.equal(analyzeMisses(baseline).rowTotal,122);
 assert.match(analyzeMisses(baseline).recommendation[0],/complete comparable round/,'the original sparse/broad causes cannot prescribe a technical correction');
 assert.equal(technicalTestSupported({missCoverage:{specificReasonClays:100},repeatedMissCategories:[{label:'Technical',count:100,sessionCount:10,isBroad:true}]}),false);
 assert.equal(technicalTestSupported({missCoverage:{specificReasonClays:6},repeatedMissCategories:[{label:'Behind',count:6,sessionCount:1,isBroad:false}]}),false);
-assert.equal(technicalTestSupported({missCoverage:{specificReasonClays:6},repeatedMissCategories:[{label:'Behind',count:6,sessionCount:2,isBroad:false}]}),true);
+assert.equal(technicalTestSupported({missCoverage:{specificReasonClays:6},repeatedMissCategories:[{label:'Behind',count:6,sessionCount:2,isBroad:false}]}),false,'a fabricated specific cause is not a supported UI observation');
 assert.throws(()=>assertNoUnsupportedCausalExclusion('No clear pattern emerges, indicating timing within rounds is not a primary issue.'));
 assert.throws(()=>assertNoUnsupportedCausalExclusion('No clear timing pattern reduces likelihood that round phase is a key factor.'));
 assert.doesNotThrow(()=>assertNoUnsupportedCausalExclusion('These sparse logs do not establish a timing pattern; collect comparable complete rounds.'));
 console.log('Per-clay unknowns, original 122/123 fixture, technical-test scope and production causal exclusions passed.');
+
+assert.deepEqual(missObservationValues({missed_target:'Both targets in pair',where_miss:'Behind',first_where_miss:'Not sure',second_where_miss:'Over'}),[null,'Over']);
+assert.deepEqual(missObservationValues({missed_target:'Second target in pair',where_miss:'Behind',first_where_miss:'Under',second_where_miss:'In front'}),['In front']);
+const supported={repeatedMissObservations:[{label:'Behind',discipline:'Sporting',totalTargets:25,comparableObservationClays:6,count:3,sessionCount:2}]};
+assert.equal(technicalTestSupported(supported),true);
+for(const changes of [{sessionCount:1},{comparableObservationClays:5},{discipline:'Unknown/Other'},{totalTargets:null}]) assert.equal(technicalTestSupported({repeatedMissObservations:[{...supported.repeatedMissObservations[0],...changes}]}),false);
+for(const card of buildObservationInsights({}).cards) for(const line of card.items) assert.doesNotThrow(()=>assertNoUnsupportedCausalExclusion(line));
+assert.doesNotThrow(()=>assertNoUnsupportedCausalExclusion('We cannot conclude the cause is fatigue.'));
+assert.throws(()=>assertNoUnsupportedCausalExclusion('These logs rule out fatigue.'));
+assert.throws(()=>assertNoUnsupportedCausalExclusion('These logs do not rule out fatigue, but timing is not a primary issue.'));
+for(const path of ['app/sessions/[id]/log/page.tsx','app/sessions/[id]/misses/[missId]/edit/page.tsx']) {
+ const ui=readFileSync(path,'utf8');assert.match(ui,/whereMiss: "Not sure"/);assert.match(ui,/mainReason: "Unknown"/);assert.match(ui,/targetRead: "Unknown"/);
+ assert.doesNotMatch(ui,/\|\| "Behind"|\|\| "Technical"|\|\| "Normal"/);
+}
