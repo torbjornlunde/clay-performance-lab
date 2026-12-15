@@ -1,3 +1,4 @@
+import { applySharedCacheEvidence, sharedCacheNeedsSourceRefresh, SHARED_LEIRDUE_PARSER_VERSION } from "./cacheEvidence";
 import "server-only";
 import { createHash } from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -168,7 +169,7 @@ function candidateToCacheRow(candidate: LeirdueCandidate, year: number) {
     winning_score: candidate.winningScore,
     placement: candidate.placement ?? null,
     row_fingerprint: rowFingerprint(candidate),
-    candidate_quality: `${candidate.category}/${candidate.confidence}`,
+    candidate_quality: `${candidate.category}/${candidate.confidence}/${candidate.sourceRefreshRequired ? "unverified" : SHARED_LEIRDUE_PARSER_VERSION}`,
     is_importable: reviewableResult,
     not_importable_reason: notImportable,
     raw_row_text: candidate.notes,
@@ -177,9 +178,9 @@ function candidateToCacheRow(candidate: LeirdueCandidate, year: number) {
 }
 
 function cacheRowToCandidate(row: CachedResultRow): LeirdueCandidate {
-  const [storedCategory = "review", confidence = "medium"] = (row.candidate_quality || "review/medium").split("/");
+  const [storedCategory = "review", confidence = "medium", parserVersion] = (row.candidate_quality || "review/medium").split("/");
   const category = storedCategory === "recommended" || storedCategory === "review" || storedCategory === "control" ? storedCategory : row.is_importable === false ? "control" : "review";
-  return {
+  return applySharedCacheEvidence({
     date: row.event_date,
     name: row.event_title || "Leirdue.net cached result",
     shootingGround: row.organizer || row.club,
@@ -205,7 +206,7 @@ function cacheRowToCandidate(row: CachedResultRow): LeirdueCandidate {
     notes: `${row.raw_row_text || ""} Cache source: leirdue_parsed_result_cache. Cached at ${row.parsed_at || "unknown"}.`.trim(),
     category: category === "recommended" || category === "review" || category === "control" ? category : "review",
     importRecommended: row.is_importable === true && category === "recommended",
-  };
+  }, {parser_version:parserVersion});
 }
 
 export async function getCachedLeirdueCandidates(input: { shooterName: string; year: number; disciplines: string[]; authorization?: string | null }) {
@@ -527,6 +528,7 @@ export type SharedLeirdueSearchStats = {
 };
 
 type SharedResultRow = {
+  parser_version?: string | null;
   event_id: string | null;
   liste_id: string | null;
   normalized_name: string;
@@ -602,7 +604,8 @@ function sharedRowDerivedScoreAndTargets(row: SharedResultRow) {
 function sharedRowHasNonReviewableEvidence(row: SharedResultRow) {
   const text = `${row.event_title || ""} ${row.raw_row || ""} ${row.source_url || ""}`.toLowerCase();
   if (/\b\d{1,3}(?:[,.]\d+)?\s*%/.test(text) || /(prosent|percentage)/.test(text)) return true;
-  if (/(ranking|cup sammenlagt|sammenlagt premiering|klasseføring|klasseforing|sesong|season|multieventsummary|cupsummary)/i.test(text)) return true;
+  if (/(ranking|cup sammenlagt|sammenlagt premiering|klasseføring|klasseforing|sesong|season|multieventsummary|cupsummary|lagskyting|lagliste|lagresultat|team results?)/i.test(text)) return true;
+  if (sharedCacheNeedsSourceRefresh(row)) return row.score !== null && row.score < 0;
   const derived = sharedRowDerivedScoreAndTargets(row);
   if (derived.score === null || derived.totalTargets === null || derived.score < 0 || derived.totalTargets <= 0 || derived.score > derived.totalTargets) return true;
   const supportedTargetTotals = new Set([25, 50, 75, 100, 125, 150, 200]);
@@ -612,6 +615,7 @@ function sharedRowHasNonReviewableEvidence(row: SharedResultRow) {
 
 function effectiveSharedValidationStatus(row: SharedResultRow): SharedResultRow["validation_status"] {
   if ((row.validation_status === "valid" || row.validation_status === "needs_review") && sharedRowHasNonReviewableEvidence(row)) return "invalid";
+  if (sharedCacheNeedsSourceRefresh(row) && (row.validation_status === "valid" || row.validation_status === "needs_review")) return "needs_review";
   const derived = sharedRowDerivedScoreAndTargets(row);
   if (row.validation_status === "valid" && (derived.totalTargets !== row.total_targets || derived.totalTargets === row.winning_score)) return "needs_review";
   return row.validation_status;
@@ -661,7 +665,7 @@ function sharedResultRowToCandidate(row: SharedResultRow, identityReason: Leirdu
   const reviewable = effectiveStatus === "valid" || effectiveStatus === "needs_review";
   const identity = sharedLeirdueCandidateIdentity(identityReason, effectiveStatus === "valid");
   const category = reviewable ? identity.category : "control";
-  return {
+  return applySharedCacheEvidence({
     date: row.event_date,
     name: row.event_title || "Leirdue.net cached result",
     shootingGround: row.organizer || row.club,
@@ -687,7 +691,7 @@ function sharedResultRowToCandidate(row: SharedResultRow, identityReason: Leirdu
     notes: `${row.raw_row || ""} Shared Leirdue cache source. Score evidence: ${derived.evidence}. Cached at ${row.parsed_at || "unknown"}.`.trim(),
     category,
     importRecommended: reviewable && identity.importRecommended,
-  };
+  }, row);
 }
 
 
@@ -805,7 +809,7 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
   if (!supabase) return { candidates: [] as LeirdueCandidate[], stats: emptyStats("Shared Leirdue cache read skipped: missing authenticated cache read context.") };
   const readClient = supabase;
   const normalizedName = nordicSafeNameKey(input.shooterName);
-  const selectColumns = "event_id,liste_id,normalized_name,original_name,club,placement,score,total_targets,winning_score,series_scores,discipline,event_date,event_title,organizer,source_url,raw_row,validation_status,parsed_at";
+  const selectColumns = "event_id,liste_id,normalized_name,original_name,club,placement,score,total_targets,winning_score,series_scores,discipline,event_date,event_title,organizer,source_url,raw_row,validation_status,parser_version,parsed_at";
   const variantPattern = sharedLeirdueNameRetrievalPattern(input.shooterName);
   // A prolific shooter can have more than 500 source rows in one year. Read
   // every page so a fast indexed search does not silently omit older results.
@@ -868,7 +872,7 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
   const candidatesBeforeSemanticDeduplication = reviewableRows.map((row) => sharedResultRowToCandidate(row, nameMatchReasons.get(row) || "no match"));
   const deduped = dedupeSharedCandidatesSemantically(candidatesBeforeSemanticDeduplication, normalizedName);
   const candidates = deduped.candidates;
-  const reviewableCount = candidates.filter((candidate) => candidate.category !== "control" && candidate.ownScore !== null && candidate.totalTargets !== null).length;
+  const reviewableCount = candidates.filter((candidate) => candidate.category !== "control" && candidate.ownScore !== null && (candidate.totalTargets !== null || candidate.sourceRefreshRequired)).length;
   const coverageStatus = (statusResult.data?.status as SharedLeirdueSearchStats["coverageStatus"] | undefined) || (statusResult.error ? "unknown" : "not_started");
   return {
     candidates,

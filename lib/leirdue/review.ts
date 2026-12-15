@@ -95,6 +95,7 @@ export function useReviewedSeriesTotal<State extends LeirdueCandidate>(candidate
 
 export function validateLeirdueReviewedCandidate(candidate: LeirdueCandidate) {
   const errors: LeirdueFieldErrors = {};
+  if (candidate.sourceRefreshRequired) errors.totalTargets = "Refresh this older cached result from the original source before importing.";
   if (!validWhole(candidate.ownScore) || (candidate.ownScore as number) < 0) errors.ownScore = "Own score is required and must be a non-negative whole number.";
   if (!validWhole(candidate.totalTargets) || (candidate.totalTargets as number) <= 0) errors.totalTargets = "Total targets is required and must be a whole number greater than zero.";
   if (!errors.ownScore && !errors.totalTargets && (candidate.ownScore as number) > (candidate.totalTargets as number)) errors.ownScore = "Own score cannot exceed total targets.";

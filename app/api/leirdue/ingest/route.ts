@@ -1,3 +1,4 @@
+import { SHARED_LEIRDUE_PARSER_VERSION } from "@/lib/leirdue/cacheEvidence";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -11,7 +12,7 @@ const BASE = "https://www.leirdue.net/";
 const EVENT_BATCH_LIMIT = 8;
 const LIST_BATCH_LIMIT = 20;
 const FETCH_TIMEOUT_MS = 8000;
-const PARSER_VERSION = "leirdue-shared-v1";
+const PARSER_VERSION = SHARED_LEIRDUE_PARSER_VERSION;
 
 type Service = SupabaseClient;
 

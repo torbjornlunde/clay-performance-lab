@@ -1,9 +1,10 @@
+import { cachedCandidateSource, cacheEvidenceKey, loadCurrentCacheEvidence } from "@/lib/leirdue/cacheEvidence";
 import { leirdueResultSourceIdentity } from "@/lib/leirdue/sourceIdentity";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 import type { LeirdueCandidate, LeirdueDuplicateMatch } from "@/lib/leirdue/types";
-import { extractLeirdueSourceIdentifiers } from "@/lib/leirdue/normalize";
+import { extractLeirdueSourceIdentifiers, nordicSafeNameKey } from "@/lib/leirdue/normalize";
 import { compareLeirdueDuplicate, type LeirdueDuplicateSessionRow } from "@/lib/leirdue/duplicates";
 import { isLeirdueSaveCandidate, leirdueWinningScoreForInsert } from "@/lib/leirdue/saveValidation";
 import { correctedFieldNames, parsedValues, validateLeirdueReviewedCandidate } from "@/lib/leirdue/review";
@@ -85,6 +86,13 @@ export async function POST(request: Request) {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) return NextResponse.json({ error: "You must be logged in to import Leirdue results." }, { status: 401 });
 
+  const cacheRequestFor = (candidate:LeirdueCandidate) => {
+    const source=cachedCandidateSource(candidate);
+    return source ? {source,url:candidate.leirdueUrl,normalizedName:nordicSafeNameKey(candidate.shooterName||"")} : null;
+  };
+  const cacheRequests=candidates.map(cacheRequestFor).filter((row):row is NonNullable<typeof row>=>row!==null);
+  const cacheProof=await loadCurrentCacheEvidence(supabase,cacheRequests);
+  if(!cacheProof.ok) return NextResponse.json({error:cacheProof.error},{status:503});
   const results: SaveResult[] = [];
   // Reuse one owner-scoped snapshot for the whole selected year. Include each
   // successful insert below so later candidates in this request still see it.
@@ -129,6 +137,11 @@ export async function POST(request: Request) {
       continue;
     }
 
+    const cacheRequest=cacheRequestFor(candidate);
+    if(cacheRequest && !cacheProof.current.has(cacheEvidenceKey(cacheRequest))) {
+      results.push({clientCandidateId:candidate.clientCandidateId,candidate,status:"error",message:"Refresh this older cached result from the original source before importing."});
+      continue;
+    }
     const importedAt = new Date().toISOString();
     const notes = sourceNotes(candidate, importedAt);
     const ids = extractLeirdueSourceIdentifiers(url);

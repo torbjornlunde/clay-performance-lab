@@ -73,3 +73,9 @@ Two post-merge #347 findings were confirmed: the technical gate used reason valu
 - Workspace maintenance removed ephemeral downloads/test credentials; GitHub commits and applied migration remain durable. Re-cloned main and downloaded another real export for inspection. No data loss in CPL is inferred.
 
 No v1 signoff. Remaining actual mobile/offline/account/import/scorecard flow gates must not be replaced by automated-test claims.
+
+## Live import audit: cache authorization and provenance
+
+Actual year search first timed out; after applied migration `20261215220248_shared_cache_authorization_initplan.sql` it completed with 28 candidates. A legacy team-list 72/187 and winner-as-length rows remained selectable, so cache provenance is now a mandatory gate: old/unversioned candidates require original-source refresh, unknown totals/winners cannot be imported, and old field rows cannot support Lab/Coach context. No saved results were repaired from these uncertain rows. See `docs/leirdue-cache-integrity-gate.md`. Production verification of the new source-refresh link remains required.
+
+A controlled retained test session was used for actual miss create/edit: one saved row was corrected to a reversed Report pair double miss with both causes unknown. The session remains Test; database verification still shows 65 statistical sessions / 62 Competition / 3 Training. The QA miss ID is `3e90d9af-318d-4c96-84cf-a919f0072d96`; it is not deleted.

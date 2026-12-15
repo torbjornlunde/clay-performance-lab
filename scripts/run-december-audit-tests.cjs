@@ -64,3 +64,26 @@ assert.equal(qualityMetrics.missLogSummary({own_score:20,total_targets:25},0).ca
 assert.equal(qualityMetrics.missLogSummary({own_score:20,total_targets:25},0).coverage,'partial');
 assert.equal(qualityMetrics.missLogSummary({total_targets:25},0).calculatedMisses,null);
 assert.equal(qualityMetrics.missLogSummary({own_score:20,total_targets:25},6).coverage,'inconsistent');
+
+const cacheEvidence=load('lib/leirdue/cacheEvidence.ts');
+const reviewCache=load('lib/leirdue/review.ts');
+const legacyPreview={date:'2026-11-29',name:'Anonymous Cup',discipline:'Compak Sporting',ownScore:72,totalTargets:187,winningScore:187,seriesScores:[23,25,24],confidence:'high',category:'recommended',importRecommended:true,notes:'Old cache',leirdueUrl:'https://www.leirdue.net/?stevne=123&liste_id=456'};
+for(const version of [undefined,'leirdue-shared-v1','migrated-leirdue-search-cache-v1']) {
+ const guarded=cacheEvidence.applySharedCacheEvidence(legacyPreview,{parser_version:version});
+ assert.equal(guarded.totalTargets,null);assert.equal(guarded.winningScore,null);assert.deepEqual(guarded.seriesScores,[]);
+ assert.equal(guarded.confidence,'low');assert.equal(guarded.importRecommended,false);assert.equal(guarded.sourceRefreshRequired,true);
+ assert.equal(reviewCache.validateLeirdueReviewedCandidate(guarded).valid,false);
+ assert.equal(reviewCache.validateLeirdueReviewedCandidate({...guarded,totalTargets:75,winningScore:73}).valid,false,'editing values cannot bypass mandatory source refresh');
+}
+assert.equal(legacyPreview.totalTargets,187,'original cached snapshot remains intact');
+assert.equal(cacheEvidence.applySharedCacheEvidence(legacyPreview,{parser_version:cacheEvidence.SHARED_LEIRDUE_PARSER_VERSION}),legacyPreview,'current parser results follow the existing validators');
+
+// Exercise the actual year-review visibility functions with the guarded cache fixture.
+const importUi=fs.readFileSync('app/import/leirdue/page.tsx','utf8');
+const lowQuality=importUi.slice(importUi.indexOf('function isLowQualitySummaryCandidate'),importUi.indexOf('function candidateUsesMainResultList'));
+const visibility=importUi.slice(importUi.indexOf('function visibleImportCandidate'),importUi.indexOf('function isManualLinkCandidate'));
+const uiJs=ts.transpileModule(lowQuality+'\n'+visibility+'\nexports.visible=visibleImportCandidate;',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const uiExports={};new Function('exports','isManualLinkCandidate',uiJs)(uiExports,()=>false);
+assert.equal(uiExports.visible(cacheEvidence.applySharedCacheEvidence(legacyPreview,{})),true,'unverified cached preview remains visible with its source-refresh action');
+assert.equal(uiExports.visible({...legacyPreview,category:'review',totalTargets:null}),false,'unrelated missing-score rows are not promoted');
+assert.equal(cacheEvidence.applySharedCacheEvidence({...legacyPreview,category:'control'},{}).category,'control','legacy control lists remain excluded');

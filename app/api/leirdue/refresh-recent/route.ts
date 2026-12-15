@@ -1,3 +1,4 @@
+import { SHARED_LEIRDUE_PARSER_VERSION } from "@/lib/leirdue/cacheEvidence";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -16,7 +17,7 @@ const RECENT_WINDOW_DAYS = 14;
 const EVENT_BATCH_LIMIT = 8;
 const LIST_BATCH_LIMIT = 20;
 const FETCH_TIMEOUT_MS = 8000;
-const PARSER_VERSION = "leirdue-shared-v1";
+const PARSER_VERSION = SHARED_LEIRDUE_PARSER_VERSION;
 const JOB_NAME = "leirdue_refresh_recent";
 const HEALTH_COLUMNS = "job_name,started_at,finished_at,status,refreshed_count,error_count,last_success_at,failure_reason,affected_scope,updated_at,last_alert_email_sent_at,last_alert_email_status,last_alert_email_error,last_alert_incident_key,last_recovery_email_sent_at";
 
