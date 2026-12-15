@@ -15,6 +15,7 @@ export type LeirdueCandidate = {
   /** Request-scoped identity. Echoed by APIs, never persisted. */
   clientCandidateId?: string;
   sourceRefreshRequired?: boolean;
+  cacheEvidenceKey?: string;
   date: string | null;
   name: string;
   shootingGround: string | null;

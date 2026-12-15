@@ -79,3 +79,9 @@ No v1 signoff. Remaining actual mobile/offline/account/import/scorecard flow gat
 Actual year search first timed out; after applied migration `20261215220248_shared_cache_authorization_initplan.sql` it completed with 28 candidates. A legacy team-list 72/187 and winner-as-length rows remained selectable, so cache provenance is now a mandatory gate: old/unversioned candidates require original-source refresh, unknown totals/winners cannot be imported, and old field rows cannot support Lab/Coach context. No saved results were repaired from these uncertain rows. See `docs/leirdue-cache-integrity-gate.md`. Production verification of the new source-refresh link remains required.
 
 A controlled retained test session was used for actual miss create/edit: one saved row was corrected to a reversed Report pair double miss with both causes unknown. The session remains Test; database verification still shows 65 statistical sessions / 62 Competition / 3 Training. The QA miss ID is `3e90d9af-318d-4c96-84cf-a919f0072d96`; it is not deleted.
+
+## Live source-refresh and result-save checks
+
+#351 is deployed READY at `6dbaf4a6ab1d2f5a02c59a0bf3857f3e44d391d0`; all 64 test/safety commands passed. Live year search now shows 32 unverified previews with unknown lengths/winners and disabled selection. XXL original-source refresh returned 72/75, winner 73 and placement 2 and retained duplicate review before save. Quick score also paused on the existing XXL record for 23+25+24 / 75; no duplicate was inserted.
+
+A post-merge #351 P2 requires cache proof to identify the concrete original snapshot, not just a current row at the same URL/name. That binding and explicit unknown/whole-value validation for Quick score are addressed in the next result-save follow-up; see `docs/result-save-validation.md`. The older cache backfill remains a limitation: old entries require source refresh until re-ingested with current provenance.
