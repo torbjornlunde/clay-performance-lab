@@ -67,8 +67,8 @@ const batchCompiled=ts.transpileModule(batchSource,{compilerOptions:{module:ts.M
 for(const origin of ['test','demo']) {
  const existing={...imported,id:'excluded-source',data_origin:origin,session_type:'Training',name:'Manually corrected title',competition_date:'2026-11-19',discipline:'FITASC Sporting',result_source_provider:'leirdue_net',result_source_identity:leirdueResultSourceIdentity(incoming)};
  const module={exports:{}};
- const inserted=[];let cachedRows=[];
- const db={auth:{getUser:async()=>({data:{user:{id:'owner'}},error:null})},from:(table)=>{if(table!=='sessions'){const query={select:()=>query,in:()=>query,order:()=>query,range:async()=>({data:cachedRows,error:null})};return query;}return ({select:()=>({eq(key,value){assert.equal(key,'user_id');assert.equal(value,'owner');return {order:()=>({range:async()=>({data:[existing],error:null})})};}}),insert:async rows=>{assert(rows.every(row=>row.result_source_identity!==existing.result_source_identity),'known excluded identity must never reach the atomic insert');inserted.push(...rows);return {error:null}}});}};
+ const inserted=[];let cachedRows=[];let checkedUrls=[];
+ const db={auth:{getUser:async()=>({data:{user:{id:'owner'}},error:null})},from:(table)=>{if(table!=='sessions'){const query={select:()=>query,in:(column,values)=>{if(column==='source_url')checkedUrls.push(...values);return query;},order:()=>query,range:async()=>({data:cachedRows,error:null})};return query;}return ({select:()=>({eq(key,value){assert.equal(key,'user_id');assert.equal(value,'owner');return {order:()=>({range:async()=>({data:[existing],error:null})})};}}),insert:async rows=>{assert(rows.every(row=>row.result_source_identity!==existing.result_source_identity),'known excluded identity must never reach the atomic insert');inserted.push(...rows);return {error:null}}});}};
  new Function('require','module','exports',batchCompiled)((name)=>{
   if(name==='next/server')return {NextResponse:{json:Response.json}};
   if(name==='crypto')return {randomUUID:()=>crypto.randomUUID()};
@@ -110,6 +110,17 @@ for(const origin of ['test','demo']) {
  const verified=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[{...cached,totalTargets:75,winningScore:73,cacheEvidenceKey:proof.key,originalParsed}]})}))).json();
  assert.equal(verified.results[0].status,'saved','the matching source snapshot permits the normal validated save path');
  assert(cacheEvidence.verifiedCacheSnapshot({...cached,totalTargets:100,cacheEvidenceKey:proof.key,originalParsed},{source:'shared',url:cached.leirdueUrl,normalizedName:name},new Map([[proof.key,proof]])),'explicitly reviewed corrections preserve the verified original snapshot');
+ const dailyRows=[1,2].map((day)=>({...freshSnapshot,event_id:'789',liste_id:String(998+day),event_date:`2026-09-${18+day}`,discipline:cached.discipline,source_url:`https://www.leirdue.net/?stevne=789&liste_id=${998+day}`,score:70,total_targets:75,winning_score:74,series_scores:[25,23,22]}));
+ const dailyProofs=dailyRows.map(row=>cacheEvidence.cacheSnapshotProof('shared',row));
+ const combined={...cached,date:'2026-09-19',ownScore:140,totalTargets:150,winningScore:null,seriesScores:[25,23,22,25,23,22],cacheAggregation:'sum-disjoint-days-v1',cacheEvidenceKey:undefined,cacheContributions:dailyProofs.map(proof=>proof.reference),leirdueUrl:dailyRows[0].source_url};
+ const postCombined=()=>module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[combined]})}));
+ cachedRows=[dailyRows[0],{...dailyRows[1],parser_version:'leirdue-shared-v1'}];
+ assert.equal((await (await postCombined()).json()).results[0].status,'error','a stale contributing day blocks the aggregate save');
+ cachedRows=dailyRows;checkedUrls=[];
+ assert.equal((await (await postCombined()).json()).results[0].status,'saved','the actual save route verifies all disjoint daily snapshots');
+ assert(checkedUrls.includes(dailyRows[1].source_url),'the save route loads the second source, not just the selected row');
+ assert.equal(inserted.at(-1).winning_score,null);assert.equal(inserted.at(-1).import_metadata.cacheContributions.length,2);
+
 
 }
 console.log('Test/Demo exact identities remain protected and do not poison mixed import batches.');

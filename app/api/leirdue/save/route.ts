@@ -1,4 +1,4 @@
-import { cachedCandidateSource, verifiedCacheSnapshot, loadCurrentCacheEvidence } from "@/lib/leirdue/cacheEvidence";
+import { cachedCandidateSource, cacheContributionsFor, verifiedCacheSnapshot, loadCurrentCacheEvidence } from "@/lib/leirdue/cacheEvidence";
 import { leirdueResultSourceIdentity } from "@/lib/leirdue/sourceIdentity";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -90,7 +90,10 @@ export async function POST(request: Request) {
     const source=cachedCandidateSource(candidate);
     return source ? {source,url:candidate.leirdueUrl,normalizedName:nordicSafeNameKey(candidate.shooterName||"")} : null;
   };
-  const cacheRequests=candidates.map(cacheRequestFor).filter((row):row is NonNullable<typeof row>=>row!==null);
+  const cacheRequests=candidates.flatMap(candidate=>{
+    const primary=cacheRequestFor(candidate);
+    return [...(primary?[primary]:[]),...cacheContributionsFor(candidate).map(row=>({source:row.source,url:row.url,normalizedName:row.normalizedName}))];
+  });
   const cacheProof=await loadCurrentCacheEvidence(supabase,cacheRequests);
   if(!cacheProof.ok) return NextResponse.json({error:cacheProof.error},{status:503});
   const results: SaveResult[] = [];
@@ -146,7 +149,7 @@ export async function POST(request: Request) {
     const notes = sourceNotes(candidate, importedAt);
     const ids = extractLeirdueSourceIdentifiers(url);
     const id = randomUUID();
-    const row = { id, user_id: userData.user.id, session_type: "Competition" as const, name: candidate.name.trim(), discipline: candidate.discipline, competition_date: candidate.date, shooting_ground: candidate.shootingGround?.trim() || null, total_targets: totalTargets, own_score: ownScore, winning_score: winningScore, leirdue_result_url: url, notes: null, import_log: notes, import_metadata: { provider: "leirdue_net", importedAt, shooterName: candidate.shooterName || null, sourceUrl: url, stevneId: ids.stevneId, listeId: ids.listeId, listType: candidate.listType, seriesScores: candidate.reviewedSeriesScores || candidate.seriesScores || [], placement: candidate.placement ?? null, shooterClass: candidate.shooterClass || null, correctedFields: correctedFieldNames(candidate), originalParsed: parsedValues(candidate), confidence: candidate.confidence, cacheEvidenceKey:candidate.cacheEvidenceKey||null }, result_source_provider: "leirdue_net", result_source_competition_id: ids.stevneId, result_source_url: url, result_source_identity: leirdueResultSourceIdentity(candidate), shooting_format: null, course_count: null };
+    const row = { id, user_id: userData.user.id, session_type: "Competition" as const, name: candidate.name.trim(), discipline: candidate.discipline, competition_date: candidate.date, shooting_ground: candidate.shootingGround?.trim() || null, total_targets: totalTargets, own_score: ownScore, winning_score: winningScore, leirdue_result_url: url, notes: null, import_log: notes, import_metadata: { provider: "leirdue_net", importedAt, shooterName: candidate.shooterName || null, sourceUrl: url, stevneId: ids.stevneId, listeId: ids.listeId, listType: candidate.listType, seriesScores: candidate.reviewedSeriesScores || candidate.seriesScores || [], placement: candidate.placement ?? null, shooterClass: candidate.shooterClass || null, correctedFields: correctedFieldNames(candidate), originalParsed: parsedValues(candidate), confidence: candidate.confidence, cacheEvidenceKey:candidate.cacheEvidenceKey||null, cacheContributions:candidate.cacheContributions||[],cacheAggregation:candidate.cacheAggregation||null }, result_source_provider: "leirdue_net", result_source_competition_id: ids.stevneId, result_source_url: url, result_source_identity: leirdueResultSourceIdentity(candidate), shooting_format: null, course_count: null };
     pendingInserts.push({ resultIndex: results.length, row });
     pendingIds.add(id);
     results.push({ clientCandidateId: candidate.clientCandidateId, candidate, status: "saved", id });

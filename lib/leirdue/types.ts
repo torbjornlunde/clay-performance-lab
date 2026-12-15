@@ -11,11 +11,19 @@ export type LeirdueDuplicateMatch = {
   exact: boolean;
 };
 
+export type LeirdueCacheContribution = {
+  key:string;source:"shared"|"parsed";url:string;normalizedName:string;
+  eventId:string|null;listId:string|null;date:string|null;discipline:string|null;
+  ownScore:number|null;totalTargets:number|null;winningScore:number|null;seriesScores:number[];
+};
+
 export type LeirdueCandidate = {
   /** Request-scoped identity. Echoed by APIs, never persisted. */
   clientCandidateId?: string;
   sourceRefreshRequired?: boolean;
   cacheEvidenceKey?: string;
+  cacheContributions?: LeirdueCacheContribution[];
+  cacheAggregation?: "sum-disjoint-days-v1";
   date: string | null;
   name: string;
   shootingGround: string | null;
