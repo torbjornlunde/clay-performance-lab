@@ -54,6 +54,7 @@ function setup(failInsert = false, largeBatch = false) {
     '@supabase/supabase-js': { createClient: () => supabase },
     crypto: { randomUUID },
     '@/lib/leirdue/normalize': { extractLeirdueSourceIdentifiers: url => ({ stevneId: new URL(url).searchParams.get('stevne'), listeId: new URL(url).searchParams.get('liste_id') }) },
+    '@/lib/leirdue/cacheEvidence': {cachedCandidateSource:()=>null,cacheEvidenceKey:JSON.stringify,loadCurrentCacheEvidence:async()=>({ok:true,current:new Set()})},
     '@/lib/leirdue/sourceIdentity': { leirdueResultSourceIdentity: candidate => [new URL(candidate.leirdueUrl).searchParams.get('stevne'),new URL(candidate.leirdueUrl).searchParams.get('liste_id'),candidate.shooterName.toLowerCase(),candidate.date,candidate.discipline].join(':') },
     '@/lib/leirdue/duplicates': { compareLeirdueDuplicate: (candidate, row) => candidate.leirdueUrl === row.leirdue_result_url && candidate.ownScore === row.own_score ? { id: row.id, exact: true, reason: 'same source and score' } : null },
     '@/lib/leirdue/saveValidation': { isLeirdueSaveCandidate: () => true, leirdueWinningScoreForInsert: (score) => score },

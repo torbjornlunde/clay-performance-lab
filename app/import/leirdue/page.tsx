@@ -68,7 +68,7 @@ function isLowQualitySummaryCandidate(candidate: LeirdueCandidate) {
   const text = `${candidate.name} ${candidate.listType || ""} ${candidate.notes}`.toLowerCase();
   const percentageHeavy = /\b\d{1,3}(?:[,.]\d+)?\s*%/.test(text) || /(percentageheavy|prosent|percentage)/.test(text);
   const summaryList = /(ranking|cup sammenlagt|sammenlagt premiering|klasseføring|klasseforing|sesong|season|multiEventSummary|cupSummary)/i.test(text);
-  const missingUsableScore = candidate.ownScore === null || candidate.totalTargets === null;
+  const missingUsableScore = candidate.ownScore === null || (candidate.totalTargets === null && !candidate.sourceRefreshRequired);
   return candidate.category === "control" || percentageHeavy || summaryList || missingUsableScore;
 }
 
@@ -88,6 +88,7 @@ function candidateHasUsableSourceList(candidate: LeirdueCandidate) {
 }
 
 function visibleImportCandidate(candidate: EditableCandidate) {
+  if (candidate.sourceRefreshRequired) return candidate.category === "review" && candidate.ownScore !== null && !isLowQualitySummaryCandidate(candidate);
   if (isManualLinkCandidate(candidate)) return candidate.ownScore !== null && candidate.totalTargets !== null;
   if (candidate.category === "recommended") return !isLowQualitySummaryCandidate(candidate);
   if (candidate.category === "review") return candidate.ownScore !== null && candidate.totalTargets !== null && !isLowQualitySummaryCandidate(candidate);
@@ -539,6 +540,7 @@ function CandidateCard({ candidate, shooterName, onChange }: { candidate: Editab
           {candidate.duplicateNeedsRecheck ? <span className="badge badgeGold">Duplicate recheck needed</span> : candidate.duplicateStatus ? <span className={`badge ${candidate.duplicateStatus === "new" ? "badgeGreen" : candidate.duplicateStatus === "possible" ? "badgeGold" : "badgeBlue"}`}>{duplicateLabel(candidate)}</span> : null}
         </div>
         <div className="compactCandidateAction">
+          {candidate.sourceRefreshRequired ? <a className="secondary smallButton" href={`/import/leirdue?url=${encodeURIComponent(candidate.leirdueUrl)}`}>Refresh original result</a> : null}
           <ReviewAction candidate={candidate} update={(key, value) => update(key, value, false)} />
           {candidate.category !== "control" && !isLowQualitySummaryCandidate(candidate) ? <button type="button" className="secondary smallButton" aria-expanded={Boolean(candidate.editorOpen)} onClick={() => update("editorOpen", !candidate.editorOpen, false)}>Review / edit result</button> : null}
         </div>

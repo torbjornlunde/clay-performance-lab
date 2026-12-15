@@ -61,19 +61,21 @@ assert.equal((await saveCase({user:false})).result.status,401);
 console.log('Cross-method duplicate review, corrected sources, disjoint counts and authenticated save protection passed.');
 
 // Exercise the batch endpoint with the real comparator and the actual source identity.
+const cacheEvidence={};new Function('exports',ts.transpileModule(readFileSync('lib/leirdue/cacheEvidence.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(cacheEvidence);
 const batchSource=readFileSync('app/api/leirdue/save/route.ts','utf8');
 const batchCompiled=ts.transpileModule(batchSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 for(const origin of ['test','demo']) {
  const existing={...imported,id:'excluded-source',data_origin:origin,session_type:'Training',name:'Manually corrected title',competition_date:'2026-11-19',discipline:'FITASC Sporting',result_source_provider:'leirdue_net',result_source_identity:leirdueResultSourceIdentity(incoming)};
  const module={exports:{}};
- const inserted=[];
- const db={auth:{getUser:async()=>({data:{user:{id:'owner'}},error:null})},from:()=>({select:()=>({eq(key,value){assert.equal(key,'user_id');assert.equal(value,'owner');return {order:()=>({range:async()=>({data:[existing],error:null})})};}}),insert:async rows=>{assert(rows.every(row=>row.result_source_identity!==existing.result_source_identity),'known excluded identity must never reach the atomic insert');inserted.push(...rows);return {error:null}}})};
+ const inserted=[];let cachedRows=[];
+ const db={auth:{getUser:async()=>({data:{user:{id:'owner'}},error:null})},from:(table)=>{if(table!=='sessions'){const query={select:()=>query,in:()=>query,order:()=>query,range:async()=>({data:cachedRows,error:null})};return query;}return ({select:()=>({eq(key,value){assert.equal(key,'user_id');assert.equal(value,'owner');return {order:()=>({range:async()=>({data:[existing],error:null})})};}}),insert:async rows=>{assert(rows.every(row=>row.result_source_identity!==existing.result_source_identity),'known excluded identity must never reach the atomic insert');inserted.push(...rows);return {error:null}}});}};
  new Function('require','module','exports',batchCompiled)((name)=>{
   if(name==='next/server')return {NextResponse:{json:Response.json}};
   if(name==='crypto')return {randomUUID:()=>crypto.randomUUID()};
   if(name==='@supabase/supabase-js')return {createClient:()=>db};
+  if(name==='@/lib/leirdue/cacheEvidence')return cacheEvidence;
   if(name==='@/lib/leirdue/sourceIdentity')return {leirdueResultSourceIdentity};
-  if(name==='@/lib/leirdue/normalize')return {extractLeirdueSourceIdentifiers:url=>({stevneId:new URL(url).searchParams.get('stevne'),listeId:new URL(url).searchParams.get('liste_id')})};
+  if(name==='@/lib/leirdue/normalize')return {nordicSafeNameKey:value=>value.toLowerCase().trim(),extractLeirdueSourceIdentifiers:url=>({stevneId:new URL(url).searchParams.get('stevne'),listeId:new URL(url).searchParams.get('liste_id')})};
   if(name==='@/lib/leirdue/duplicates')return {compareLeirdueDuplicate};
   if(name==='@/lib/leirdue/saveValidation')return {isLeirdueSaveCandidate:()=>true,leirdueWinningScoreForInsert:value=>value};
   if(name==='@/lib/leirdue/review')return {correctedFieldNames:()=>[],parsedValues:()=>({})};
@@ -86,5 +88,16 @@ for(const origin of ['test','demo']) {
  assert.equal(result.results[0].id,existing.id);
  assert.equal(inserted.length,1,'fresh result saves beside the excluded duplicate');
  assert.equal(existing.data_origin,origin,'duplicate checking does not change provenance');
+ const cached={...fresh,date:'2026-11-24',name:'Old cached result',notes:'Shared Leirdue cache source.',sourceRefreshRequired:false,totalTargets:187,winningScore:187,parser_version:cacheEvidence.SHARED_LEIRDUE_PARSER_VERSION};
+ const name=cached.shooterName.toLowerCase().trim();
+ cachedRows=[{source_url:cached.leirdueUrl,normalized_name:name,parser_version:'leirdue-shared-v1'}];
+ const stale=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[cached]})}))).json();
+ assert.equal(stale.results[0].status,'error','a tab opened before deployment cannot import stale cached values');
+ assert.match(stale.results[0].message,/Refresh this older cached result/);
+ assert.equal(inserted.length,1,'stale request never reaches insertion even with a forged client version');
+ cachedRows=[{source_url:cached.leirdueUrl,normalized_name:name,parser_version:cacheEvidence.SHARED_LEIRDUE_PARSER_VERSION}];
+ const verified=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[{...cached,totalTargets:75,winningScore:73}]})}))).json();
+ assert.equal(verified.results[0].status,'saved','fresh stored parser provenance permits the normal validated save path');
+
 }
 console.log('Test/Demo exact identities remain protected and do not poison mixed import batches.');
