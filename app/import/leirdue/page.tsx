@@ -567,7 +567,7 @@ function CandidateCard({ candidate, shooterName, onChange }: { candidate: Editab
         <label htmlFor={`${candidate.localId}-ground`}>Shooting ground / organizer {changedBadge("shootingGround")}</label><input id={`${candidate.localId}-ground`} value={candidate.shootingGround || ""} onChange={(event) => update("shootingGround", event.target.value)} />
         {candidate.duplicateStatus === "possible" ? <label className="checkboxLabel"><input type="checkbox" checked={Boolean(candidate.allowDuplicateSave)} onChange={(event) => update("allowDuplicateSave", event.target.checked, false)} /><span>Save anyway after reviewing this possible duplicate</span></label> : null}
       </section> : null}
-      {!validation.valid && !candidate.editorOpen ? <p className="error small"><strong>Cannot import:</strong> Open Review / edit result to fix the highlighted fields.</p> : null}
+      {!validation.valid && !candidate.editorOpen ? <p className="error small"><strong>Cannot import:</strong> {candidate.sourceRefreshRequired ? "Use Refresh original result to read the current source before importing." : "Open Review / edit result to fix the highlighted fields."}</p> : null}
 
       <details className="candidateDetails"><summary>Result details</summary>
         <p className="small muted"><strong>Review reason:</strong> {candidateReason(candidate)}</p>

@@ -6,7 +6,8 @@ import { SessionDataUse } from "@/app/components/SessionDataUse";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { generateCourseOrder, serializeQuickScoreNotes, type QuickScoreCourse } from "@/lib/quick-score/metadata";
+import { serializeQuickScoreNotes } from "@/lib/quick-score/metadata";
+import { buildQuickScoreDraft, MAX_QUICK_SCORE_COURSES } from "@/lib/quick-score/validation";
 import { EquipmentUsedSelector } from "@/app/components/EquipmentUsedSelector";
 import { supabase } from "@/lib/supabase/client";
 import { type EquipmentSelection } from "@/lib/equipment/logSnapshots";
@@ -16,11 +17,6 @@ import { normalizeDisciplines, prioritizedDisciplineOptions, type ShooterProfile
 
 
 type EntryMode = "hits" | "misses";
-
-function numberValue(value: string, fallback = 0) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
 
 export default function QuickCompetitionScorePage() {
   const router = useRouter();
@@ -62,26 +58,13 @@ export default function QuickCompetitionScorePage() {
     return () => { active = false; };
   }, []);
 
-  const targetTotal = Math.max(1, Math.floor(numberValue(totalTargets, 100)));
-  const postCount = Math.max(1, Math.floor(numberValue(courseCount, 1)));
-  const start = Math.min(Math.max(1, Math.floor(numberValue(startCourse, 1))), postCount);
-  const evenTargets = targetTotal % postCount === 0 ? targetTotal / postCount : Math.max(1, Math.floor(numberValue(targetsPerCourse, 1)));
-  const order = useMemo(() => generateCourseOrder(postCount, start), [postCount, start]);
-  const rows = order.map((course) => {
-    const targets = Math.max(1, Math.floor(numberValue(courseTargets[course] ?? String(evenTargets), evenTargets)));
-    const entered = Math.max(0, Math.floor(numberValue(entries[course] ?? "0", 0)));
-    const hits = entryMode === "hits" ? Math.min(entered, targets) : Math.max(targets - Math.min(entered, targets), 0);
-    const misses = entryMode === "misses" ? Math.min(entered, targets) : Math.max(targets - Math.min(entered, targets), 0);
-    return { course, targets, hits, misses } satisfies QuickScoreCourse;
-  });
-  const calculatedTargets = rows.reduce((sum, row) => sum + row.targets, 0);
-  const totalHits = rows.reduce((sum, row) => sum + row.hits, 0);
-  const totalMisses = rows.reduce((sum, row) => sum + row.misses, 0);
+  const draft = buildQuickScoreDraft({totalTargets,courseCount,startCourse,targetsPerCourse,courseTargets,entries,entryMode});
+  const {targetTotal,postCount,order,rows,calculatedTargets,totalHits,totalMisses,defaultTargets:evenTargets} = draft;
 
   function updateCourseCount(value: string) {
     setCourseCount(value);
-    const count = Math.max(1, Math.floor(numberValue(value, 1)));
-    if (numberValue(startCourse, 1) > count) setStartCourse(String(count));
+    const count = /^\d+$/.test(value) ? Number(value) : null;
+    if(count!==null && count>=1 && count<=MAX_QUICK_SCORE_COURSES && Number(startCourse)>count) setStartCourse("1");
   }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -91,8 +74,9 @@ export default function QuickCompetitionScorePage() {
       setErr("Competition name and date are required.");
       return;
     }
-    if (calculatedTargets !== targetTotal) {
-      setErr("Course/post target counts must add up to the total targets before saving.");
+    const submission = draft.submission;
+    if (!submission) {
+      setErr(draft.errors[0] || "Complete every course/post score before saving.");
       return;
     }
     setSaving(true);
@@ -111,13 +95,13 @@ export default function QuickCompetitionScorePage() {
       discipline,
       session_type: "Competition",
       shooting_format: "Quick score",
-      course_count: postCount,
-      total_targets: targetTotal,
+      course_count: submission.courseOrder.length,
+      total_targets: submission.totalTargets,
       competition_date: competitionDate,
       shooting_ground: location.trim() || null,
-      own_score: totalHits,
+      own_score: submission.totalHits,
       winning_score: null,
-      notes: serializeQuickScoreNotes({ marker: "quick_competition_score", version: 1, resultOnly: true, totalTargets: targetTotal, totalHits, totalMisses, startCourse: start, courseOrder: order, breakdown: rows, userNotes: notes }),
+      notes: serializeQuickScoreNotes({ ...submission, marker: "quick_competition_score", version: 1, resultOnly: true, userNotes: notes }),
       equipment_weapon_id: equipmentSelection.weaponId || null,
       equipment_ammunition_profile_id: equipmentSelection.ammunitionId || null,
       equipment_snapshot: equipmentSnapshot,
@@ -145,18 +129,18 @@ export default function QuickCompetitionScorePage() {
         </div>
         <div className="row">
           <div><label>Total targets</label><input value={totalTargets} onChange={(e) => setTotalTargets(e.target.value)} type="number" min="1" inputMode="numeric" required /></div>
-          <div><label>Courses/posts</label><input value={courseCount} onChange={(e) => updateCourseCount(e.target.value)} type="number" min="1" inputMode="numeric" required /></div>
+          <div><label>Courses/posts</label><input value={courseCount} onChange={(e) => updateCourseCount(e.target.value)} type="number" min="1" max={MAX_QUICK_SCORE_COURSES} inputMode="numeric" required /></div>
         </div>
         <div className="row">
           <div><label>Targets per course/post</label><input value={targetsPerCourse} onChange={(e) => setTargetsPerCourse(e.target.value)} type="number" min="1" inputMode="numeric" /></div>
-          <div><label>Start course/post</label><input value={startCourse} onChange={(e) => setStartCourse(e.target.value)} type="number" min="1" max={postCount} inputMode="numeric" required /></div>
+          <div><label>Start course/post</label><input value={startCourse} onChange={(e) => setStartCourse(e.target.value)} type="number" min="1" max={postCount ?? undefined} inputMode="numeric" required /></div>
         </div>
         <label>Location</label><input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Optional" />
 
         <div className="quickScorePanel">
           <div className="sectionHeader compactSectionHeader"><div><p className="eyebrow">Order</p><h3>Course/post order</h3></div></div>
           <p className="quickOrderLine">{order.join(" → ")}</p>
-          <p className={calculatedTargets === targetTotal ? "small muted" : "small error"}>Targets assigned: {calculatedTargets} / {targetTotal}</p>
+          <p className={calculatedTargets !== null && calculatedTargets === targetTotal ? "small muted" : "small error"}>Targets assigned: {calculatedTargets ?? "—"} / {targetTotal ?? "—"}</p>
         </div>
 
         <div className="quickScorePanel">
@@ -171,16 +155,17 @@ export default function QuickCompetitionScorePage() {
             {rows.map((row) => (
               <div className="quickScoreRow" key={row.course}>
                 <strong>Course/post {row.course}</strong>
-                <label>Targets<input value={courseTargets[row.course] ?? String(evenTargets)} onChange={(e) => setCourseTargets((items) => ({ ...items, [row.course]: e.target.value }))} type="number" min="1" inputMode="numeric" /></label>
-                <label>{entryMode === "hits" ? "Hits" : "Misses"}<input value={entries[row.course] ?? ""} onChange={(e) => setEntries((items) => ({ ...items, [row.course]: e.target.value }))} type="number" min="0" max={row.targets} inputMode="numeric" placeholder="0" /></label>
-                <span className="small muted">{row.hits}/{row.targets} · misses {row.misses}</span>
+                <label>Targets<input value={courseTargets[row.course] ?? (evenTargets === null ? "" : String(evenTargets))} onChange={(e) => setCourseTargets((items) => ({ ...items, [row.course]: e.target.value }))} type="number" min="1" inputMode="numeric" required /></label>
+                <label>{entryMode === "hits" ? "Hits" : "Misses"}<input value={entries[row.course] ?? ""} onChange={(e) => setEntries((items) => ({ ...items, [row.course]: e.target.value }))} type="number" min="0" max={row.targets ?? undefined} inputMode="numeric" required /></label>
+                <span className="small muted">{row.hits ?? "—"}/{row.targets ?? "—"} · misses {row.misses ?? "—"}</span>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="quickScoreSummary"><strong>Total score {totalHits} / {calculatedTargets}</strong><span>Misses {totalMisses}</span></div>
+        <div className="quickScoreSummary"><strong>Total score {totalHits ?? "—"} / {calculatedTargets ?? "—"}</strong><span>Misses {totalMisses ?? "—"}</span></div>
 
+        {!draft.submission ? <p className="small muted">Complete every course/post score. Enter 0 explicitly when that is the recorded result.</p> : null}
         <EquipmentUsedSelector
           value={equipmentSelection}
           onChange={(selection, snapshot) => { setEquipmentSelection(selection); setEquipmentSnapshot(snapshot); }}

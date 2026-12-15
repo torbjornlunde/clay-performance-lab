@@ -206,7 +206,7 @@ function cacheRowToCandidate(row: CachedResultRow): LeirdueCandidate {
     notes: `${row.raw_row_text || ""} Cache source: leirdue_parsed_result_cache. Cached at ${row.parsed_at || "unknown"}.`.trim(),
     category: category === "recommended" || category === "review" || category === "control" ? category : "review",
     importRecommended: row.is_importable === true && category === "recommended",
-  }, {parser_version:parserVersion});
+  }, {...row,parser_version:parserVersion});
 }
 
 export async function getCachedLeirdueCandidates(input: { shooterName: string; year: number; disciplines: string[]; authorization?: string | null }) {

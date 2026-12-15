@@ -95,9 +95,21 @@ for(const origin of ['test','demo']) {
  assert.equal(stale.results[0].status,'error','a tab opened before deployment cannot import stale cached values');
  assert.match(stale.results[0].message,/Refresh this older cached result/);
  assert.equal(inserted.length,1,'stale request never reaches insertion even with a forged client version');
- cachedRows=[{source_url:cached.leirdueUrl,normalized_name:name,parser_version:cacheEvidence.SHARED_LEIRDUE_PARSER_VERSION}];
- const verified=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[{...cached,totalTargets:75,winningScore:73}]})}))).json();
- assert.equal(verified.results[0].status,'saved','fresh stored parser provenance permits the normal validated save path');
+ const freshSnapshot={validation_status:'valid',source_url:cached.leirdueUrl,normalized_name:name,parser_version:cacheEvidence.SHARED_LEIRDUE_PARSER_VERSION,parsed_at:'2026-12-15T22:00:00Z',score:cached.ownScore,total_targets:75,winning_score:73,series_scores:[]};
+ cachedRows=[freshSnapshot];
+ const refreshedBehindOldTab=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[cached]})}))).json();
+ assert.equal(refreshedBehindOldTab.results[0].status,'error','background reparse must not authorize an old tab with 72/187');
+ const proof=cacheEvidence.cacheSnapshotProof('shared',freshSnapshot);
+ const originalParsed={ownScore:cached.ownScore,totalTargets:75,winningScore:73,seriesScores:[]};
+ const hydrated=cacheEvidence.applySharedCacheEvidence({...cached,totalTargets:75,winningScore:73,seriesScores:[]},freshSnapshot);
+ assert.equal(hydrated.cacheEvidenceKey,proof.key,'fresh cache candidates receive the matching snapshot identity');
+ assert.equal(cacheEvidence.cacheSnapshotProof('shared',{...freshSnapshot,validation_status:'invalid'}),null,'invalidated cache rows cannot issue evidence');
+
+ const changedBehindProof=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[{...cached,cacheEvidenceKey:proof.key,originalParsed:{...originalParsed,totalTargets:187}}]})}))).json();
+ assert.equal(changedBehindProof.results[0].status,'error','a current key cannot authorize different original numeric values');
+ const verified=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[{...cached,totalTargets:75,winningScore:73,cacheEvidenceKey:proof.key,originalParsed}]})}))).json();
+ assert.equal(verified.results[0].status,'saved','the matching source snapshot permits the normal validated save path');
+ assert(cacheEvidence.verifiedCacheSnapshot({...cached,totalTargets:100,cacheEvidenceKey:proof.key,originalParsed},{source:'shared',url:cached.leirdueUrl,normalizedName:name},new Map([[proof.key,proof]])),'explicitly reviewed corrections preserve the verified original snapshot');
 
 }
 console.log('Test/Demo exact identities remain protected and do not poison mixed import batches.');

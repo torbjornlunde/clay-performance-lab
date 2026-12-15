@@ -55,6 +55,7 @@
     "test:clayarena-import": "node scripts/run-clayarena-import-tests.mjs",
     "test:december-audit": "node scripts/run-december-audit-tests.cjs",
     "test:result-save": "node scripts/run-result-save-tests.mjs",
+    "test:quick-score-validation": "node scripts/run-quick-score-validation-tests.mjs",
     "test:competition-entry": "node scripts/run-competition-entry-tests.mjs",
     "test:leirdue-normal-ui": "node scripts/leirdue-normal-ui-check.mjs",
     "test:compak-partial-programme": "node scripts/run-compak-partial-programme-tests.mjs",
