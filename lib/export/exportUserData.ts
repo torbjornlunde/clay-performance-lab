@@ -456,11 +456,12 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       { Metric: "Total miss registrations", Value: statisticsMisses.length },
       { Metric: "Total misses", Value: totalMisses(statisticsMisses) },
       { Metric: "Sessions with detailed miss registrations", Value: new Set(statisticsMisses.map(miss => miss.session_id)).size },
-      { Metric: "Weighted hit % from valid recorded scores", Value: summarizeResults(statisticsSessions).weightedHitPercentage },
+      { Metric: "Weighted hit % from valid recorded scores", "Value type": "percentage", Value: summarizeResults(statisticsSessions).weightedHitPercentage },
       { Metric: "Scores included in weighted hit %", Value: summarizeResults(statisticsSessions).hitSampleSize },
       { Metric: "Results included in winner-relative average", Value: performanceValues.length },
       {
         Metric: "Average performance % where winning score exists",
+        "Value type": "percentage",
         Value: performanceValues.length
           ? performanceValues.reduce((sum, value) => sum + value, 0) /
             performanceValues.length
@@ -468,9 +469,10 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
       },
       {
         Metric: "Best performance %",
+        "Value type": "percentage",
         Value: performanceValues.length ? performanceValues.reduce((best,value)=>Math.max(best,value), -Infinity) : null,
       },
-      { Metric: "Export created at", Value: exportCreatedAt.toISOString() },
+      { Metric: "Export created at", "Value type": "datetime", Value: exportCreatedAt.toISOString() },
     ],
     ["Metric", "Value"],
   );
@@ -509,8 +511,11 @@ export async function createUserDataXlsx(input: ExportUserDataInput) {
         }
         return header === "Performance %" && typeof value === "number" ? value / 100 : value;
       }));
-      if (sheet.name === "Summary" && typeof row.Metric === "string" && row.Metric.includes("%") && typeof row.Value === "number") {
+      if (sheet.name === "Summary" && row["Value type"] === "percentage" && typeof row.Value === "number") {
         added.getCell(2).value = row.Value / 100; added.getCell(2).numFmt = "0.00%";
+      } else if (sheet.name === "Summary" && row["Value type"] === "datetime" && typeof row.Value === "string") {
+        const date = new Date(row.Value);
+        if (Number.isFinite(date.getTime())) { added.getCell(2).value = date; added.getCell(2).numFmt = "yyyy-mm-dd hh:mm:ss"; }
       }
     }
     sheet.headers.forEach((header,index) => {

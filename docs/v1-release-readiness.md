@@ -63,3 +63,13 @@ Production signup currently returns an immediate session without email confirmat
 ## Supported observations follow-up
 
 Two post-merge #347 findings were confirmed: the technical gate used reason values unavailable in normal logging, and the causal text check rejected safe uncertainty wording. The follow-up uses actual per-clay location fields in separate comparable observation groups, preserves unknown causes, and permits explicit negation while rejecting affirmative unsupported exclusions. Miss logger/edit defaults are now unknown instead of Behind/Technical/Normal. Historical values are retained and flagged as self-recorded observations potentially affected by old defaults. See `docs/lab-supported-observations.md`; production verification remains required.
+
+## Verified follow-up deployments and export finding
+
+- #348 merged as `effbb5f9cdcb57d5eb3946a3af0b4547c9449b85`; production READY verified. The applied privileged-identity migration and four rolled-back SQL suites passed.
+- #349 merged as `ad0283aa7996569599a2da93e8d9de74eb03f7c8`; production READY verified. All 64 automated test/safety commands passed, with typecheck and production build. Both #347 review threads are resolved. Live Lab generation completed with the marked saved-data observation plan; the actual miss form shows Not sure/Unknown/Unknown defaults. No real shooting data changed during these checks.
+- A controlled QA account received the password-recovery email; verifying the recovery token returned a recovery session. Full app reset/login/expiry/logout and email confirmation configuration still require verification.
+- Live browser XLSX download passed ZIP integrity and six-sheet checks: 66 retained / 65 statistical sessions, 62 competitions, 3 training, 122 miss records / 123 clays. It exposed a count-as-percentage bug in the sample-size summary row, corrected in the explicit-cell-type follow-up. See `docs/xlsx-summary-cell-types.md`.
+- Workspace maintenance removed ephemeral downloads/test credentials; GitHub commits and applied migration remain durable. Re-cloned main and downloaded another real export for inspection. No data loss in CPL is inferred.
+
+No v1 signoff. Remaining actual mobile/offline/account/import/scorecard flow gates must not be replaced by automated-test claims.

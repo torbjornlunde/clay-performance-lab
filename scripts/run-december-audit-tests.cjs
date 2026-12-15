@@ -19,6 +19,14 @@ assert.equal(summary['Total sessions'],65);assert.equal(summary['Total competiti
 for(const [year,count,average] of [[2024,21,90.577690],[2025,16,89.405218],[2026,25,90.601515]]){const list=sessions.filter(x=>x.session_type==='Competition'&&x.competition_date.startsWith(String(year)));assert.equal(list.length,count);const avg=list.reduce((sum,x)=>sum+x.own_score/x.winning_score*100,0)/count;assert.ok(Math.abs(avg-average)<.000001);}
 console.log('December export baseline and import metadata regressions passed');
 (async()=>{const Excel=require('exceljs');const input={sessions,misses:[],courses:[],targetDefinitions:[],postTargets:[]};const bytes=await ex.createUserDataXlsx(input);assert.equal(bytes[0],80);assert.equal(bytes[1],75);const book=new Excel.Workbook();await book.xlsx.load(bytes);assert.equal(book.worksheets.length,6);assert.equal(book.getWorksheet('Sessions').rowCount,66);assert.equal(book.getWorksheet('Sessions').getCell('A2').value.startsWith('fixture-'),true);const empty=new Excel.Workbook();await empty.xlsx.load(await ex.createUserDataXlsx({...input,sessions:[]}));assert.equal(empty.getWorksheet('Sessions').rowCount,1);
+const summaryCell=(wb,label)=>{const sheet=wb.getWorksheet('Summary');let found;sheet.eachRow(row=>{if(row.getCell(1).value===label)found=row.getCell(2);});assert.ok(found,label);return found;};
+assert.equal(summaryCell(book,'Scores included in weighted hit %').value,metrics.summarizeResults(sessions).hitSampleSize,'sample count is a whole number despite % in its label');
+assert.notEqual(summaryCell(book,'Scores included in weighted hit %').numFmt,'0.00%');
+assert.equal(summaryCell(book,'Weighted hit % from valid recorded scores').value,metrics.summarizeResults(sessions).weightedHitPercentage/100);
+assert.equal(summaryCell(book,'Weighted hit % from valid recorded scores').numFmt,'0.00%');
+assert.ok(summaryCell(book,'Export created at').value instanceof Date,'summary export timestamp is a real spreadsheet date');
+assert.equal(summaryCell(empty,'Scores included in weighted hit %').value,0);
+assert.equal(summaryCell(empty,'Weighted hit % from valid recorded scores').value,null);
 const rich={...corrected[0],name:'Ærlig Øvelse 日本語',notes:'source: leirdue_net. shooter_class: A. placement: 2. series_scores: 25,24,23. confidence: medium'};
 const richBook=new Excel.Workbook();await richBook.xlsx.load(await ex.createUserDataXlsx({...input,sessions:[rich]}));const ws=richBook.getWorksheet('Sessions');
 const col=name=>ws.getRow(1).values.indexOf(name);
