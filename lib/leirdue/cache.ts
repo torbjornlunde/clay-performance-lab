@@ -1,4 +1,4 @@
-import { applySharedCacheEvidence, sharedCacheNeedsSourceRefresh, SHARED_LEIRDUE_PARSER_VERSION } from "./cacheEvidence";
+import { applySharedCacheEvidence, sharedCacheNeedsSourceRefresh, SHARED_LEIRDUE_PARSER_VERSION, sumDisjointCacheRounds } from "./cacheEvidence";
 import "server-only";
 import { createHash } from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -552,6 +552,7 @@ type SharedResultRow = {
 
 
 function sharedRowDerivedScoreAndTargets(row: SharedResultRow) {
+  if (!sharedCacheNeedsSourceRefresh(row)) return {score:row.score,totalTargets:row.total_targets,seriesScores:Array.isArray(row.series_scores)?row.series_scores:[],evidence:"Current parser snapshot; source series order and unknown slots preserved"};
   const numericCells = Array.isArray(row.series_scores) ? row.series_scores.filter((value) => Number.isFinite(value)) : [];
   const supportedTargetTotals = [25, 50, 75, 100, 125, 150, 200];
   const score = row.score;
@@ -608,6 +609,7 @@ function sharedRowHasNonReviewableEvidence(row: SharedResultRow) {
   if (sharedCacheNeedsSourceRefresh(row)) return row.score !== null && row.score < 0;
   const derived = sharedRowDerivedScoreAndTargets(row);
   if (derived.score === null || derived.totalTargets === null || derived.score < 0 || derived.totalTargets <= 0 || derived.score > derived.totalTargets) return true;
+  if (!sharedCacheNeedsSourceRefresh(row)) return false; // Explicit current-source lengths need not be conventional programmes.
   const supportedTargetTotals = new Set([25, 50, 75, 100, 125, 150, 200]);
   if (!supportedTargetTotals.has(derived.totalTargets) && !/non-standard target total/.test(derived.evidence)) return true;
   return false;
@@ -659,7 +661,7 @@ function sharedEffectiveDiscipline(row: SharedResultRow) {
   return row.discipline || "Other";
 }
 
-function sharedResultRowToCandidate(row: SharedResultRow, identityReason: LeirdueNameMatchReason): LeirdueCandidate {
+export function sharedResultRowToCandidate(row: SharedResultRow, identityReason: LeirdueNameMatchReason): LeirdueCandidate {
   const effectiveStatus = effectiveSharedValidationStatus(row);
   const derived = sharedRowDerivedScoreAndTargets(row);
   const reviewable = effectiveStatus === "valid" || effectiveStatus === "needs_review";
@@ -748,7 +750,7 @@ function sharedCandidatePreference(candidate: LeirdueCandidate) {
   return score;
 }
 
-function aggregateMultiDayChampionshipCandidate(group: LeirdueCandidate[]) {
+export function aggregateMultiDayChampionshipCandidate(group: LeirdueCandidate[]) {
   const aggregateable = group.filter((candidate) => {
     const text = `${candidate.name} ${candidate.notes || ""}`.toLowerCase();
     return isMultiDayChampionshipCandidate(candidate)
@@ -756,24 +758,26 @@ function aggregateMultiDayChampionshipCandidate(group: LeirdueCandidate[]) {
       && !/(finale?|kongepokal|king.?s cup|lagskyting|team result|uttak|selection)/.test(text)
       && candidate.ownScore !== null
       && candidate.totalTargets !== null
-      && candidate.ownScore > 0
+      && candidate.ownScore >= 0
       && candidate.totalTargets > 0
       && candidate.totalTargets <= 75;
   });
-  if (aggregateable.length < 2) return null;
-  const score = aggregateable.reduce((total, candidate) => total + (candidate.ownScore || 0), 0);
-  const totalTargets = aggregateable.reduce((total, candidate) => total + (candidate.totalTargets || 0), 0);
-  if (score <= 0 || totalTargets <= 0 || score > totalTargets || totalTargets > 250) return null;
-  const selected = aggregateable.slice().sort((a, b) => sharedCandidatePreference(b) - sharedCandidatePreference(a))[0];
-  return {
-    ...selected,
-    date: aggregateable.map((candidate) => candidate.date).filter(Boolean).sort()[0] || selected.date,
-    ownScore: score,
-    totalTargets,
-    maxScore: totalTargets,
-    seriesScores: aggregateable.flatMap((candidate) => candidate.seriesScores || []),
-    notes: `${selected.notes || ""} Aggregated multi-day championship result from liste_id ${aggregateable.map((candidate) => candidate.listeId || "unknown").join("+")}; score=${score}/${totalTargets}.`,
-  };
+  const byDate=new Map<string,LeirdueCandidate>();
+  for(const candidate of aggregateable) {
+    if(!candidate.date)continue;
+    const existing=byDate.get(candidate.date);
+    if(existing && (existing.ownScore!==candidate.ownScore || existing.totalTargets!==candidate.totalTargets))return null;
+    if(!existing||sharedCandidatePreference(candidate)>sharedCandidatePreference(existing))byDate.set(candidate.date,candidate);
+  }
+  const daily=[...byDate.values()];
+  if(daily.some(candidate=>!candidate.cacheEvidenceKey||candidate.cacheContributions?.length!==1))return null;
+  const contributions=daily.flatMap(candidate=>candidate.cacheContributions||[]);
+  const aggregate=sumDisjointCacheRounds(contributions);
+  if(!aggregate)return null;
+  const selected=daily.slice().sort((a,b)=>sharedCandidatePreference(b)-sharedCandidatePreference(a))[0];
+  return {...selected,...aggregate,maxScore:aggregate.totalTargets,cacheEvidenceKey:undefined,cacheContributions:contributions,cacheAggregation:"sum-disjoint-days-v1" as const,confidence:"medium" as const,category:"review" as const,importRecommended:false,
+    warnings:[...(selected.warnings||[]),"Calculated from disjoint daily source results. Overall winner and placement remain unknown."],
+    notes:`${selected.notes||""} Aggregated multi-day championship result from liste_id ${daily.map(candidate=>candidate.listeId||"unknown").join("+")}; score=${aggregate.ownScore}/${aggregate.totalTargets}.`};
 }
 
 function dedupeSharedCandidatesSemantically(candidates: LeirdueCandidate[], normalizedName: string) {

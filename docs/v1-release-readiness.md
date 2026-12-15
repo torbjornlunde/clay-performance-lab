@@ -85,3 +85,9 @@ A controlled retained test session was used for actual miss create/edit: one sav
 #351 is deployed READY at `6dbaf4a6ab1d2f5a02c59a0bf3857f3e44d391d0`; all 64 test/safety commands passed. Live year search now shows 32 unverified previews with unknown lengths/winners and disabled selection. XXL original-source refresh returned 72/75, winner 73 and placement 2 and retained duplicate review before save. Quick score also paused on the existing XXL record for 23+25+24 / 75; no duplicate was inserted.
 
 A post-merge #351 P2 requires cache proof to identify the concrete original snapshot, not just a current row at the same URL/name. That binding and explicit unknown/whole-value validation for Quick score are addressed in the next result-save follow-up; see `docs/result-save-validation.md`. The older cache backfill remains a limitation: old entries require source refresh until re-ingested with current provenance.
+
+## Contribution and canonical-series review follow-up
+
+#352 deployed READY as `177f5c782967d0d0842f02126a9eb769f60debad` after all 65 test/safety commands passed. Fresh production XLSX is verified with six sheets, numeric sample count 62, real timestamp date, 66 unique retained session IDs, valid child relations, and unchanged statistical 65 / 62 / 3 and 122 miss rows / 123 clays. Native spreadsheet apps remain unverified.
+
+Two post-merge #352 findings require multi-day proof to cover every contributor and current source series to retain the same representation in preview and proof. The follow-up carries/re-verifies all disjoint daily snapshots, keeps unknown overall winner/place, preserves explicit zero rounds and retains raw current-parser series (including ten Leirduesti posts). See `docs/cache-aggregate-snapshots.md`. No automatic private-data repair was performed.

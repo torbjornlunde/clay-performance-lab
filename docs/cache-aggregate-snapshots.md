@@ -1,0 +1,13 @@
+# Full cache contribution evidence and source series
+
+Post-merge #352 review identified two availability regressions: multi-day aggregates carried only one day's snapshot key, and the older cache normalizer could remove ten Leirduesti post scores while proof retained all ten.
+
+Current-version shared rows now preserve their stored score, target count and series representation directly. The current source parser has already interpreted the columns; the cache reader does not apply an incompatible 25-target reconstruction. Raw snapshot identity remains bound to that exact representation, including unknown series slots. Explicit current-source event lengths also remain valid outside the conventional programme list; a 120-target record is not rejected merely for being nonstandard. Legacy parser versions continue requiring source refresh.
+
+Existing daily aggregation now carries all contributing source references. Save loads every contributing URL/name under the authenticated user's public-source read permission and recomputes the aggregate from the stored eligible snapshots. It requires the same source event, shooter identity and discipline, distinct source lists and disjoint recorded dates, valid known daily totals and unique proofs. Conflicting same-date totals do not aggregate. Existing limits of at most 75 targets per daily component and 250 combined targets remain; ambiguous or unsupported formats require their original overall result rather than guessed addition.
+
+The aggregate's score and target count are deterministic sums, with series in chronological source order. Daily leaders do not establish the overall winner or place, so those fields remain unknown unless the user records an explicit reviewed correction. Zero-score days remain valid. Aggregate originals must match all stored contributions; missing/stale/duplicated days cannot authorize the total. Reviewed corrections retain those verified originals. The selected source must be one of the verified contributing sources. All contribution references are retained in structured import metadata.
+
+Regressions execute the actual shared-row mapper and aggregate builder for two 70/75 days, zero-score days, same-day duplicates, conflicting/different events, missing/stale contributor evidence, corrected originals, ten 8-point Leirduesti post scores and unknown source-series slots. They also exercise the save endpoint and query all contributor URLs. No migration or saved-user-data repair.
+
+What's new v14.12.26. Social: possible future reliability roundup, no publishing. This closes the two #352 review findings after deployment verification; it is not a v1 signoff or a claim that every old shared-cache row has been reparsed.
