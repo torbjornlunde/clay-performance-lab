@@ -1,10 +1,11 @@
 "use client";
 
+import { withDeadline } from "@/lib/analysis/withDeadline";
 import { readAllRows, readSessionChildren } from "@/lib/data/readRows";
 import { resultScore } from "@/lib/results/metrics";
 import type { AnalysisMiss, PostTargetAnalysisRow } from "@/lib/analysis/deterministicSessionAnalysis";
 import { isStatisticalSession } from "@/lib/results/provenance";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { buildPeriodCoachReport, type CoachReportPeriodSession } from "@/lib/analysis/coachReportPeriod";
@@ -70,8 +71,11 @@ export function PeriodAnalysisPage({ audience }: { audience: "shooter" | "coach"
   const [acceptedEvidence, setAcceptedEvidence] = useState<EvidenceRow[]>([]);
   const [scorecardImports, setScorecardImports] = useState<ScorecardImportRow[]>([]);
   const [leirdueRows, setLeirdueRows] = useState<LeirdueRow[]>([]);
-  const [leirdueStatus, setLeirdueStatus] = useState<"idle" | "available" | "unavailable">("idle");
+  const [leirdueStatus, setLeirdueStatus] = useState<"idle" | "loading" | "available" | "unavailable">("idle");
   const [leirdueError, setLeirdueError] = useState("");
+  const optionalContextRequest=useRef<{id:number;controller:AbortController|null}>({id:0,controller:null});
+  useEffect(()=>()=>optionalContextRequest.current.controller?.abort(),[]);
+
   const [aiReport, setAiReport] = useState<AiReport | null>(null);
   const [aiStatus, setAiStatus] = useState("");
   const [aiError, setAiError] = useState("");
@@ -154,26 +158,44 @@ export function PeriodAnalysisPage({ audience }: { audience: "shooter" | "coach"
   const coachPreviewSections = report.sections.filter((section) => ["Coach takeaway", "Performance context", "Recurring reviewed context", "Confidence and uncertainty", "Questions for your coach", "Discipline-specific notes", "Target exposure", "What to test next", "Data quality and what to log next"].includes(section.title));
   const evidenceSummaryItems = [`Sessions used: ${report.selectedSessionCount}`, `Disciplines: ${report.evidence.disciplineGroups.map((group) => group.discipline).join(", ") || "none"}`, `Matched Leirdue events: ${report.evidence.leirdueFieldContexts.length}`, `Scorecard sessions: ${report.evidence.sessionsWithScorecardImportEvidence.length}`, `Registered missed clays: ${report.evidence.missCoverage.registeredMissedClays}`, `Reconciled miss logs: ${report.evidence.missCoverage.completeSessions}/${report.selectedSessionCount}`, `Missed clays without known cause: ${report.evidence.missCoverage.unknownReasonClays}`, `Notes context: ${report.hasNotesContext ? "yes" : "no"}`, `Data quality: ${report.dataQuality}`];
   const previewNeedsUpdate = !previewInput || previewInput.fromDate !== fromDate || previewInput.toDate !== toDate || previewInput.includeNotesContext !== includeNotesContext || previewInput.selectedIds.length !== selectedSessions.length || previewInput.selectedIds.some((id) => !selectedSessions.some((session) => session.id === id));
-  async function fetchLeirdueContextFor(reportSessions: CoachReportPeriodSession[]) {
-    const competitions = reportSessions.filter((session) => typeLabel(session) === "Competition");
-    if (competitions.length === 0) { setLeirdueRows([]); setLeirdueStatus("available"); setLeirdueError(""); return [] as LeirdueRow[]; }
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (!accessToken) { setLeirdueStatus("unavailable"); setLeirdueError("Sign in again to load Leirdue field context."); return [] as LeirdueRow[]; }
-    try {
-    const response = await fetch("/api/coach-report/leirdue-context", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ sessions: competitions }) });
-    const json = await response.json();
-    const rows = Array.isArray(json.rows) ? json.rows as LeirdueRow[] : [];
-    setLeirdueRows(rows);
-    setLeirdueStatus(json.status === "available" ? "available" : "unavailable");
-    setLeirdueError(Array.isArray(json.errors) ? json.errors.join(" ") : "");
-    return rows;
-    } catch {
-      setLeirdueRows([]); setLeirdueStatus("unavailable"); setLeirdueError("Competition field context could not be loaded.");
-      return [] as LeirdueRow[];
-    }
+  function clearOptionalContext() {
+    optionalContextRequest.current.controller?.abort();
+    optionalContextRequest.current={id:optionalContextRequest.current.id+1,controller:null};
+    setLeirdueRows([]); setLeirdueStatus("idle"); setLeirdueError("");
   }
-  async function updatePreview() { setCopyStatus(""); setAiReport(null); setAiError(""); const rows = await fetchLeirdueContextFor(selectedSessions); setPreviewInput({ fromDate, toDate, selectedIds: [...selectedIds], includeNotesContext }); return rows; }
+  async function fetchLeirdueContextFor(reportSessions: CoachReportPeriodSession[]) {
+    optionalContextRequest.current.controller?.abort();
+    const controller=new AbortController();
+    const id=optionalContextRequest.current.id+1;
+    optionalContextRequest.current={id,controller};
+    const competitions=reportSessions.filter(session=>typeLabel(session)==="Competition");
+    const current=()=>optionalContextRequest.current.id===id && !controller.signal.aborted;
+    if(!competitions.length) {setLeirdueRows([]);setLeirdueStatus("available");return [] as LeirdueRow[];}
+    setLeirdueRows([]);setLeirdueStatus("loading");setLeirdueError("");
+    try {
+      const json=await withDeadline(async(signal)=>{
+        const {data}=await supabase.auth.getSession();
+        const accessToken=data.session?.access_token;
+        if(!accessToken) throw new Error("Sign in again to load field context.");
+        const response=await fetch("/api/coach-report/leirdue-context",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},body:JSON.stringify({sessions:competitions})});
+        if(!response.ok) throw new Error("Field context unavailable");
+        return await response.json();
+      },15000,controller.signal);
+      if(!current()) return [] as LeirdueRow[];
+      const rows=Array.isArray(json.rows) ? json.rows as LeirdueRow[] : [];
+      setLeirdueRows(rows);setLeirdueStatus(json.status==="available" ? "available" : "unavailable");
+      setLeirdueError(Array.isArray(json.errors) ? json.errors.join(" ") : "");
+      return rows;
+    } catch {
+      if(current()) {setLeirdueRows([]);setLeirdueStatus("unavailable");setLeirdueError("Competition field context could not be loaded. Saved evidence remains available.");}
+      return [] as LeirdueRow[];
+    } finally {if(optionalContextRequest.current.id===id) optionalContextRequest.current.controller=null;}
+  }
+  async function updatePreview() {
+    setCopyStatus("");setAiReport(null);setAiError("");clearOptionalContext();
+    setPreviewInput({fromDate,toDate,selectedIds:[...selectedIds],includeNotesContext});
+    return [] as LeirdueRow[];
+  }
 
   useEffect(() => {
     if (loading) return;
@@ -302,7 +324,7 @@ export function PeriodAnalysisPage({ audience }: { audience: "shooter" | "coach"
       <label className="labDisciplineSelect">Discipline<select value={selectedDiscipline} onChange={(event) => setSelectedDiscipline(event.target.value)}><option value="">All disciplines</option>{disciplineOptions.map((discipline) => <option key={discipline} value={discipline}>{discipline}</option>)}</select></label>
       <div className="coachReportDateGrid"><label>From date<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label>To date<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label></div>
       {notesForSelected.length > 0 && <div className="analysisPrivateNotesControl"><label className="checkboxRow"><input type="checkbox" checked={includeNotesContext} onChange={(event) => setIncludeNotesContext(event.target.checked)} /><span>Include reviewed context</span></label><p className="small muted">Only explicit context tags and current accepted reflection evidence are included. Raw private note text is not interpreted.</p></div>}
-      <div className="btns"><button className="button secondary" type="button" onClick={() => void updatePreview()} disabled={selectedSessions.length === 0}>Update evidence preview</button>{previewNeedsUpdate && <span className="warningInline">Evidence preview needs update</span>}</div>
+      <div className="btns"><button className="button secondary" type="button" onClick={() => void updatePreview()} disabled={generating || selectedSessions.length === 0}>Update evidence preview</button>{previewNeedsUpdate && <span className="warningInline">Evidence preview needs update</span>}</div>
       {aiStatus && <p className="successInline">{aiStatus}</p>}{aiError && <p className="errorInline">{aiError}</p>}{leirdueStatus === "unavailable" && leirdueError && <p className="warningInline">Leirdue context could not be loaded. The report can still be generated without field-strength comparison.</p>}
     </section>
     <section className="card coachReportSessionList"><button type="button" className="coachReportAccordionButton" aria-expanded={sessionsOpen} onClick={() => setSessionsOpen((open) => !open)}><span><strong>Selected sessions</strong><small>{selectedSummary}</small></span><span>{sessionsOpen ? "Hide" : "Show"}</span></button>{sessionsOpen && <div className="coachReportSessionPanel"><div className="btns"><button type="button" className="button secondary" onClick={() => setSelectedIds(new Set(visibleSessions.map((session) => session.id)))}>Select all</button><button type="button" className="button secondary" onClick={() => setSelectedIds(new Set())}>Clear all</button></div>{visibleSessions.length === 0 ? <p>No training or competition sessions found in this date range.</p> : visibleSessions.map((session) => { const sessionMisses = misses.filter((miss) => miss.session_id === session.id); return <label key={session.id} className="coachReportSessionCard"><input type="checkbox" checked={selectedIds.has(session.id)} onChange={(event) => setSelectedIds((current) => { const next = new Set(current); if (event.target.checked) next.add(session.id); else next.delete(session.id); return next; })} /><span><strong>{sessionDate(session)} — {session.name || "Untitled session"}</strong><span className="small muted">{session.discipline || "Discipline not recorded"} · {typeLabel(session)} · {scoreLabel(session, sessionMisses)}{session.shooting_ground ? ` · ${session.shooting_ground}` : ""}</span></span></label>; })}</div>}</section>

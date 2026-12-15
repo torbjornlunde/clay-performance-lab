@@ -45,10 +45,14 @@ export function mapParsedCacheLeirdueRow(row: any): LeirdueResultRow { return { 
 function selectFor(table: QuerySpec["table"]) { return table === "leirdue_shared_shooter_results" ? "event_id,liste_id,normalized_name,original_name,club,placement,score,total_targets,winning_score,discipline,event_date,event_title,organizer,source_url,validation_status" : "event_id,liste_id,shooter_name_normalized,shooter_name_display,club,placement,own_score,total_targets,winning_score,discipline,event_date,event_title,organizer,source_url,is_importable"; }
 function mapFor(table: QuerySpec["table"], row: any) { return table === "leirdue_shared_shooter_results" ? mapSharedLeirdueRow(row) : mapParsedCacheLeirdueRow(row); }
 
-async function fetchAllRows(supabase: SupabaseLike, spec: QuerySpec) {
+async function fetchAllRows(supabase: SupabaseLike, spec: QuerySpec, signal?:AbortSignal) {
   const rows: LeirdueResultRow[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
+    if(signal?.aborted) throw new Error("Context cancelled");
+    if(from>=20000) throw new Error("Context field exceeded the safe page limit");
     let query = supabase.from(spec.table).select(selectFor(spec.table)).range(from, from + PAGE_SIZE - 1);
+    if(typeof query.order==="function") query=query.order("id");
+    if(signal && typeof query.abortSignal==="function") query=query.abortSignal(signal);
     for (const [key, value] of Object.entries(spec.filters)) query = query.eq(key, value);
     const { data, error } = await query;
     if (error) throw new Error(`Could not load ${spec.table}.`);
@@ -61,21 +65,25 @@ async function fetchAllRows(supabase: SupabaseLike, spec: QuerySpec) {
 }
 
 
-async function fetchSpecGroup(supabase: SupabaseLike, specs: QuerySpec[], errors: string[]) {
-  const pages = await Promise.all(specs.map(async (spec) => {
-    try { return await fetchAllRows(supabase, spec); }
-    catch { errors.push("Some Leirdue cache rows could not be loaded."); return [] as LeirdueResultRow[]; }
-  }));
-  return pages.flat();
-}
-
 function eventSpecsForMatchedRow(row: LeirdueResultRow, sessionId: string): QuerySpec[] { const specs: QuerySpec[] = []; for (const table of ["leirdue_shared_shooter_results", "leirdue_parsed_result_cache"] as const) { if (row.event_id) specs.push({ table, sessionId, filters: row.liste_id ? { event_id: row.event_id, liste_id: row.liste_id } : { event_id: row.event_id } }); else if (row.source_url) specs.push({ table, sessionId, filters: { source_url: row.source_url } }); } return specs; }
 
-export async function fetchCoachReportLeirdueContext(supabase: SupabaseLike, sessions: CoachReportLeirdueCompetitionContext[]): Promise<CoachReportLeirdueContextResult> {
+export async function fetchCoachReportLeirdueContext(supabase: SupabaseLike, sessions: CoachReportLeirdueCompetitionContext[], signal?:AbortSignal): Promise<CoachReportLeirdueContextResult> {
   const competitions = sessions.filter((session) => lower((session as any).session_type) === "competition" || session.leirdue_result_url || session.event_id || sessionDate(session));
   const matchedRows: LeirdueResultRow[] = [];
   const errors: string[] = [];
-  for (const session of competitions) {
+  // Coalesce identical in-flight lookups across URL variants, fallback phases and sessions.
+  const lookups=new Map<string,Promise<LeirdueResultRow[]>>();
+  async function fetchSpecGroup(_supabase:SupabaseLike,specs:QuerySpec[],_errors:string[]) {
+    const pages=await Promise.all(specs.map(async spec=>{
+      const key=JSON.stringify([spec.table,Object.entries(spec.filters).sort(([a],[b])=>a.localeCompare(b))]);
+      if(!lookups.has(key)) lookups.set(key,fetchAllRows(supabase,spec,signal));
+      try {return await lookups.get(key)!;} catch {_errors.push("Some Leirdue cache rows could not be loaded.");return [] as LeirdueResultRow[];}
+    }));
+    return pages.flat();
+  }
+  async function processSession(session:CoachReportLeirdueCompetitionContext) {
+    if(signal?.aborted) return;
+
     try {
       const candidateSpecs: QuerySpec[] = [];
       const derived = leirdueIdsFromUrl(session.leirdue_result_url);
@@ -90,6 +98,7 @@ export async function fetchCoachReportLeirdueContext(supabase: SupabaseLike, ses
       matchedRows.push(...eventRows);
     } catch (error: any) { errors.push(error?.message || "Could not load Leirdue context."); }
   }
+  for(let offset=0;offset<competitions.length && !signal?.aborted;offset+=4) await Promise.all(competitions.slice(offset,offset+4).map(processSession));
   const deduped = [...new Map(matchedRows.map((row) => [resultKey(row), row])).values()];
   const safeErrors = [...new Set(errors)].slice(0, 3);
   const message = deduped.length ? undefined : "Leirdue context could not be loaded. The report can still be generated without field-strength comparison.";

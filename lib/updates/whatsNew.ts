@@ -76,6 +76,7 @@ export function latestWhatsNewEntry(entries: readonly WhatsNewEntry[]) {
 }
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
+  { id: "v8.12.26", title: "Refresh analysis details without waiting", bullets: ["Update saved Lab and Coach brief evidence immediately when you change the selected history.", "Optional competition field information loads separately and cannot replace a newer selection with stale results."], href:"/lab-insights", linkLabel:"Open Lab Insights" },
   { id: "v7.12.26", title: "Safer repeat imports", bullets: ["Previously imported results remain recognised when marked Test or Demo.", "These existing records no longer prevent new results in the same Leirdue import from saving."], href:"/import/leirdue", linkLabel:"Open Leirdue import" },
   { id: "v6.12.26", title: "Review possible duplicate results", bullets: ["Manual, quick-score and imported competition results check for existing records across entry methods.", "Open a possible match before choosing to save a separate result. Your existing corrections are preserved.", "Leirdue import summaries count each candidate once."], href:"/results", linkLabel:"Open My results" },
   { id: "v5.12.26", title: "More reliable Lab Insights", bullets: ["Target-specific miss rates require complete reviewed target and miss records.", "Unknown causes stay unknown, and double misses preserve each clay’s recorded cause.", "Different disciplines and programme lengths are kept apart when comparing training and competition."], href:"/lab-insights", linkLabel:"Open Lab Insights" },
