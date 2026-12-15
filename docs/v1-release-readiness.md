@@ -18,7 +18,7 @@ These entries describe shipped code and previously recorded verification, not fr
 ## Current blocking findings
 
 1. **Resolved in #344**, deployed as `03b46eed2f218ad173d34946de950d0d75854cc4` (READY verified 2026-12-15): exact Leirdue identity is checked before provenance filtering. Real comparator + batch-endpoint regressions pass for Test/Demo, corrected metadata and a mixed fresh-result batch. Original #343 review thread `PRRT_kwDOSrG5Rc7Db8vX` is resolved. No data/index changes.
-2. **Fixed and deployed in #345** as `d7b5b7dce21a285b96a5a8231d29791bf77b90c5` (READY verified 2026-12-15): local evidence refresh has no auth/network dependency; stale optional requests are cancelled/ignored; repeated cache queries are coalesced. All 62 test/safety commands, typecheck and production build passed. Current browser refresh interaction recheck is pending.
+2. **Fixed and deployed in #345** as `d7b5b7dce21a285b96a5a8231d29791bf77b90c5` (READY verified 2026-12-15): local evidence refresh has no auth/network dependency; stale optional requests are cancelled/ignored; repeated cache queries are coalesced. All 62 test/safety commands, typecheck and production build passed. Production browser recheck passed: All history selects 65/62/3 and Refresh data details immediately updates the saved evidence snapshot without waiting for field enrichment.
 3. **Internal profile RPC exposure found and closed** during account/privacy audit: anonymous callers could obtain the fixture account profile through the arbitrary-user helper. Applied migration `20261215080722_restrict_internal_profile_rpc.sql` removes direct API access while preserving signup, own-profile and admin wrappers. Real-role transaction regression passed; details in `docs/access-profile-rpc-privacy.md`.
 
 ## Release gates and evidence required
@@ -51,3 +51,7 @@ Do not change public beta/v1 messaging until the gates have documented passing e
 - Production browser: All time Competition shows 62 results / competitions; Training is separate and has two scored results (missing scores are not manufactured). The training-volume panel uses additional training record models and needs its terminology reconciled with session-table counts.
 - Manual Competition: entering existing XXL Cup 2026 / 2026-11-29 / Compak / 72 of 75 paused before inserting and linked the existing session. Existing session opens with 72/75, winner 73, 98.6%, three calculated misses and zero logged missed clays.
 - Current native Numbers, phone/PWA, full account lifecycle and first/cached year-search checks remain unverified. No v1 signoff.
+
+## Additional live analysis finding
+
+The full-history AI response made an unsupported exclusion of timing as a primary issue from an absence of a clear phase pattern. This is a current release blocker. The follow-up evidence-boundary change separates broad/self-reported labels from specific technical observations, withholds unsupported phase/exposure inference input, and generates a deterministic observation plan instead of technical AI when specific repeated observations are insufficient. Original fixture: 106 unknown clays, 17 broad-labelled clays, zero specific technical observations. Production generation must be rechecked after this change is deployed; see `docs/lab-evidence-boundaries.md`.
