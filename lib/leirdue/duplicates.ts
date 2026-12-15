@@ -1,3 +1,4 @@
+import { leirdueResultSourceIdentity } from "./sourceIdentity";
 import { isStatisticalSession } from "../results/provenance";
 import { potentialCompetitionDuplicate } from "../results/duplicates";
 import type { LeirdueCandidate, LeirdueDuplicateMatch } from "./types";
@@ -15,6 +16,8 @@ export type LeirdueDuplicateSessionRow = {
   notes: string | null;
   session_type?: string | null;
   data_origin?: string | null;
+  result_source_provider?: string | null;
+  result_source_identity?: string | null;
   import_log?: string | null;
   import_metadata?: Record<string,unknown> | null;
 };
@@ -37,7 +40,8 @@ function noteValue(notes: string | null | undefined, key: string) {
 }
 
 export function compareLeirdueDuplicate(candidate: LeirdueCandidate, row: LeirdueDuplicateSessionRow): LeirdueDuplicateMatch | null {
-  if(!isStatisticalSession(row) || (row.session_type && row.session_type.toLowerCase()!=="competition")) return null;
+  // Uniqueness applies to all saved records, including Test/Demo and reclassified sessions.
+  if(row.result_source_provider==="leirdue_net" && row.result_source_identity===leirdueResultSourceIdentity(candidate)) return {id:row.id,exact:true,reason:"Already saved with the same Leirdue source identity, including records excluded from statistics."};
   const candidateIds = extractLeirdueSourceIdentifiers(candidate.leirdueUrl);
   const rowIds = extractLeirdueSourceIdentifiers(row.leirdue_result_url);
   const sameUrl = Boolean(candidate.leirdueUrl && row.leirdue_result_url && candidate.leirdueUrl === row.leirdue_result_url);
@@ -54,6 +58,8 @@ export function compareLeirdueDuplicate(candidate: LeirdueCandidate, row: Leirdu
   if ((sameUrl || sameSourceIds) && exactShooter && sameDate && sameDiscipline) {
     return { id: row.id, exact: true, reason: sameUrl ? "Duplicate reason: same Leirdue source URL + shooter + date + discipline." : "Duplicate reason: same source stevne_id + liste_id + shooter + date + discipline." };
   }
+
+  if(!isStatisticalSession(row) || (row.session_type && row.session_type.toLowerCase()!=="competition")) return null;
 
   const sameEvent = namesLikelyMatch(row.name, candidate.name);
 

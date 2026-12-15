@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 execSync('npx tsc lib/results/duplicates.ts lib/leirdue/duplicates.ts --ignoreConfig --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --outDir /tmp/cpl-duplicate-tests --skipLibCheck',{stdio:'inherit'});
 const {potentialCompetitionDuplicate:compare}=await import('/tmp/cpl-duplicate-tests/results/duplicates.js');
+const {leirdueResultSourceIdentity}=await import('/tmp/cpl-duplicate-tests/leirdue/sourceIdentity.js');
 const {compareLeirdueDuplicate}=await import('/tmp/cpl-duplicate-tests/leirdue/duplicates.js');
 const candidate={name:'Øst Cup 2026',competition_date:'2026-11-20',discipline:'Compak Sporting'};
 const row={...candidate,id:'own-result',own_score:80,total_targets:100,session_type:'Competition'};
@@ -20,7 +21,8 @@ const imported={...row,name:'Example cup',leirdue_result_url:source,notes:null,i
 const incoming={name:'Example cup',date:row.competition_date,discipline:row.discipline,shooterName:'Alex Example',leirdueUrl:source,ownScore:72,totalTargets:73,winningScore:73};
 assert.equal(compareLeirdueDuplicate(incoming,imported).exact,true,'same stable source identity remains duplicate after manual score/count correction');
 assert.equal(compareLeirdueDuplicate({...incoming,date:'2026-11-21'},imported),null,'source URLs reused on another date are not automatically exact');
-assert.equal(compareLeirdueDuplicate(incoming,{...imported,data_origin:'demo'}),null);
+assert.equal(compareLeirdueDuplicate(incoming,{...imported,data_origin:'demo'}).exact,true,'exact legacy source is detected even when excluded from statistics');
+assert.equal(compareLeirdueDuplicate(incoming,{...imported,data_origin:'test'}).exact,true);
 assert.equal(compareLeirdueDuplicate({...incoming,ownScore:null,totalTargets:null,winningScore:null,name:'Different event'},{...imported,name:'Another event',leirdue_result_url:null,import_metadata:null,own_score:0,total_targets:0,winning_score:0}),null,'null numeric fields do not match zero scores');
 assert.equal(compareLeirdueDuplicate({...incoming,name:row.name,ownScore:72},{...row,own_score:73,leirdue_result_url:null,notes:null}).exact,false,'manual result is reviewed across methods even when score changed');
 
@@ -57,3 +59,32 @@ assert.equal((await saveCase({approved:true,exact:true})).inserts,0,'exact provi
 assert.equal((await saveCase({readFailure:true})).result.status,503);
 assert.equal((await saveCase({user:false})).result.status,401);
 console.log('Cross-method duplicate review, corrected sources, disjoint counts and authenticated save protection passed.');
+
+// Exercise the batch endpoint with the real comparator and the actual source identity.
+const batchSource=readFileSync('app/api/leirdue/save/route.ts','utf8');
+const batchCompiled=ts.transpileModule(batchSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+for(const origin of ['test','demo']) {
+ const existing={...imported,id:'excluded-source',data_origin:origin,session_type:'Training',name:'Manually corrected title',competition_date:'2026-11-19',discipline:'FITASC Sporting',result_source_provider:'leirdue_net',result_source_identity:leirdueResultSourceIdentity(incoming)};
+ const module={exports:{}};
+ const inserted=[];
+ const db={auth:{getUser:async()=>({data:{user:{id:'owner'}},error:null})},from:()=>({select:()=>({eq(key,value){assert.equal(key,'user_id');assert.equal(value,'owner');return {order:()=>({range:async()=>({data:[existing],error:null})})};}}),insert:async rows=>{assert(rows.every(row=>row.result_source_identity!==existing.result_source_identity),'known excluded identity must never reach the atomic insert');inserted.push(...rows);return {error:null}}})};
+ new Function('require','module','exports',batchCompiled)((name)=>{
+  if(name==='next/server')return {NextResponse:{json:Response.json}};
+  if(name==='crypto')return {randomUUID:()=>crypto.randomUUID()};
+  if(name==='@supabase/supabase-js')return {createClient:()=>db};
+  if(name==='@/lib/leirdue/sourceIdentity')return {leirdueResultSourceIdentity};
+  if(name==='@/lib/leirdue/normalize')return {extractLeirdueSourceIdentifiers:url=>({stevneId:new URL(url).searchParams.get('stevne'),listeId:new URL(url).searchParams.get('liste_id')})};
+  if(name==='@/lib/leirdue/duplicates')return {compareLeirdueDuplicate};
+  if(name==='@/lib/leirdue/saveValidation')return {isLeirdueSaveCandidate:()=>true,leirdueWinningScoreForInsert:value=>value};
+  if(name==='@/lib/leirdue/review')return {correctedFieldNames:()=>[],parsedValues:()=>({})};
+  if(name==='@/lib/leirdue/paging')return {readAllSharedRows:async query=>({rows:(await query(0,499)).data,error:null})};
+  throw Error(name);
+ },module,module.exports);
+ const fresh={...incoming,clientCandidateId:'new',leirdueUrl:'https://www.leirdue.net/?stevne=789&liste_id=999',name:'New event',date:'2026-11-22'};
+ const result=await (await module.exports.POST(new Request('https://example.test/api/leirdue/save',{method:'POST',body:JSON.stringify({candidates:[{...incoming,clientCandidateId:'excluded'},fresh]})}))).json();
+ assert.deepEqual(result.results.map(row=>row.status),['duplicate','saved']);
+ assert.equal(result.results[0].id,existing.id);
+ assert.equal(inserted.length,1,'fresh result saves beside the excluded duplicate');
+ assert.equal(existing.data_origin,origin,'duplicate checking does not change provenance');
+}
+console.log('Test/Demo exact identities remain protected and do not poison mixed import batches.');
