@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { AccessStatus, BetaAccessListEntry, BetaInterestSubmission, SystemRole, UserAccessProfile } from "@/lib/access";
-import { canManageBetaAccess, isProtectedOwnerEmail, normalizeAccessEmail } from "@/lib/access";
+import { canManageBetaAccess, isProtectedOwnerEmail, isProtectedOwnerProfile, normalizeAccessEmail } from "@/lib/access";
 import { supabase } from "@/lib/supabase/client";
 
 const USER_COLUMNS = "user_id,email,full_name,access_status,system_role,account_type,created_at,updated_at,approved_at,approved_by";
@@ -297,7 +297,7 @@ export default function BetaAdminPage() {
   }
 
   async function updateUserAccess(user: UserAccessProfile, status: AccessStatus, role?: SystemRole) {
-    const nextRole = isProtectedOwnerEmail(user.email) ? "owner" : role ?? user.system_role;
+    const nextRole = isProtectedOwnerProfile(user) ? "owner" : role ?? user.system_role;
     const wouldRemoveOwnerAccess = isApprovedOwner(user) && (status !== "approved" || nextRole !== "owner");
 
     if (userMatchesProfile(user, me) && wouldRemoveOwnerAccess) {
@@ -306,7 +306,7 @@ export default function BetaAdminPage() {
       return;
     }
 
-    if (isProtectedOwnerEmail(user.email) && wouldRemoveOwnerAccess) {
+    if (isProtectedOwnerProfile(user) && wouldRemoveOwnerAccess) {
       setError("Protected owner access cannot be downgraded or revoked.");
       setMessage("");
       return;
@@ -335,7 +335,7 @@ export default function BetaAdminPage() {
 
 
   async function approveInboxItem(item: ApprovalInboxItem) {
-    const userRoleToPreserve = item.user ? (isProtectedOwnerEmail(item.user.email) ? "owner" : item.user.system_role) : undefined;
+    const userRoleToPreserve = item.user ? (isProtectedOwnerProfile(item.user) ? "owner" : item.user.system_role) : undefined;
     const interestAlreadyHandled = item.interest?.admin_status === "pre_approved" || item.interest?.admin_status === "approved_existing_user";
 
     if (item.user && item.user.access_status !== "approved") {
@@ -606,13 +606,13 @@ export default function BetaAdminPage() {
               </div>
               <div className="row">
                 <div>
-                  <label htmlFor="accessRole">Role to grant</label>
+                  <label htmlFor="accessRole">Requested role</label>
                   <select id="accessRole" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as SystemRole })}>
                     <option value="user">User</option>
                     <option value="admin">Admin</option>
                     <option value="owner">Owner</option>
                   </select>
-                  <p className="small muted">Owner/admin is granted only by exact email match. Full-name entries can approve user access only.</p>
+                  <p className="small muted">Preapproval grants user access only. Admin/owner roles require a separate explicit assignment to an existing account by an authorized administrator.</p>
                 </div>
                 <div>
                   <label htmlFor="accessNote">Note</label>
@@ -633,7 +633,7 @@ export default function BetaAdminPage() {
                     <tr>
                       <th>Email</th>
                       <th>Full name</th>
-                      <th>Grants</th>
+                      <th>Preapproval / requested role</th>
                       <th>Note</th>
                       <th>Created</th>
                       <th>Actions</th>
@@ -644,7 +644,7 @@ export default function BetaAdminPage() {
                       <tr key={entry.id}>
                         <td>{entry.email || "—"}</td>
                         <td>{displayName(entry.full_name)}</td>
-                        <td>Approved / {entry.system_role_to_grant}</td>
+                        <td>Approved user / {entry.system_role_to_grant} requested</td>
                         <td>{entry.note || "—"}</td>
                         <td>{formatDate(entry.created_at)}</td>
                         <td>
@@ -797,7 +797,7 @@ function ApprovalInboxCard({
       </div>
       <dl className="approvalInboxSummary"><div><dt>Discipline</dt><dd>{interest?.main_discipline || "—"}</dd></div><div><dt>Country</dt><dd>{interest?.country || "—"}</dd></div><div><dt>Last sign-in</dt><dd>{lastSignInText}</dd></div><div><dt>Created / submitted</dt><dd>{formatDate(latestDate(user?.created_at, interest?.created_at, accessEntry?.created_at))}</dd></div></dl>
       <div className="approvalInboxActions approvalInboxPrimaryActions">{canApprove ? <button type="button" disabled={saving} onClick={() => onApprove(item)}>Approve beta access</button> : fullyHandled ? <button type="button" disabled className="secondary">Approved</button> : null}<button type="button" className="secondary" onClick={onToggleDetails} aria-expanded={expanded}>{expanded ? "Hide details" : "Show details"}</button></div>
-      {expanded ? <><dl className="approvalInboxDetails">{interest?.instagram_handle ? <div><dt>Instagram</dt><dd className="breakText">{interest.instagram_handle}</dd></div> : null}{user ? <div><dt>Full account status</dt><dd>{statusLabel(user.access_status)} · {user.system_role} · created {formatDate(user.created_at)}{user.approved_at ? ` · approved ${formatDate(user.approved_at)}` : ""}</dd></div> : null}{interest ? <div><dt>Full interest status</dt><dd>{statusLabel(interest.admin_status)} · submitted {formatDate(interest.created_at)}{interest.handled_at ? ` · handled ${formatDate(interest.handled_at)}` : ""}</dd></div> : null}{accessEntry ? <div><dt>Preapproval status</dt><dd>Approved · {accessEntry.system_role_to_grant} · created {formatDate(accessEntry.created_at)}</dd></div> : null}{interest ? <div><dt>Approval email</dt><dd>{approvalEmailStatus(interest)}</dd></div> : null}{interest?.admin_note ? <div><dt>Admin note</dt><dd>{interest.admin_note}</dd></div> : null}{accessEntry?.note ? <div><dt>Source note</dt><dd>{accessEntry.note}</dd></div> : null}</dl>{interest?.level_comment ? <p className="approvalNote breakText">{interest.level_comment}</p> : null}<div className="approvalInboxActions">{interest && interestApproved ? <button type="button" className="secondary" disabled={saving} onClick={() => onResend(interest)}>Resend approval email</button> : null}{canReject ? <button type="button" className="secondary" disabled={saving} onClick={() => onReject(item)}>Reject / Not now</button> : null}</div></> : null}
+      {expanded ? <><dl className="approvalInboxDetails">{interest?.instagram_handle ? <div><dt>Instagram</dt><dd className="breakText">{interest.instagram_handle}</dd></div> : null}{user ? <div><dt>Full account status</dt><dd>{statusLabel(user.access_status)} · {user.system_role} · created {formatDate(user.created_at)}{user.approved_at ? ` · approved ${formatDate(user.approved_at)}` : ""}</dd></div> : null}{interest ? <div><dt>Full interest status</dt><dd>{statusLabel(interest.admin_status)} · submitted {formatDate(interest.created_at)}{interest.handled_at ? ` · handled ${formatDate(interest.handled_at)}` : ""}</dd></div> : null}{accessEntry ? <div><dt>Preapproval status</dt><dd>Approved user · {accessEntry.system_role_to_grant} requested · created {formatDate(accessEntry.created_at)}</dd></div> : null}{interest ? <div><dt>Approval email</dt><dd>{approvalEmailStatus(interest)}</dd></div> : null}{interest?.admin_note ? <div><dt>Admin note</dt><dd>{interest.admin_note}</dd></div> : null}{accessEntry?.note ? <div><dt>Source note</dt><dd>{accessEntry.note}</dd></div> : null}</dl>{interest?.level_comment ? <p className="approvalNote breakText">{interest.level_comment}</p> : null}<div className="approvalInboxActions">{interest && interestApproved ? <button type="button" className="secondary" disabled={saving} onClick={() => onResend(interest)}>Resend approval email</button> : null}{canReject ? <button type="button" className="secondary" disabled={saving} onClick={() => onReject(item)}>Reject / Not now</button> : null}</div></> : null}
     </article>
   );
 }
@@ -848,7 +848,7 @@ function UserSection({
             </thead>
             <tbody>
               {users.map((user) => {
-                const protectedOwner = isProtectedOwnerEmail(user.email);
+                const protectedOwner = isProtectedOwnerProfile(user);
                 const selfOwner = userMatchesProfile(user, currentUser) && isApprovedOwner(user);
                 const lockedOwner = protectedOwner || selfOwner;
                 const lockMessage = selfOwner
@@ -919,7 +919,7 @@ function UserAccessCard({
   saving: boolean;
   onUpdate: (user: UserAccessProfile, status: AccessStatus, role?: SystemRole) => Promise<void>;
 }) {
-  const protectedOwner = isProtectedOwnerEmail(user.email);
+  const protectedOwner = isProtectedOwnerProfile(user);
   const selfOwner = userMatchesProfile(user, currentUser) && isApprovedOwner(user);
   const lockedOwner = protectedOwner || selfOwner;
   const lockMessage = selfOwner
