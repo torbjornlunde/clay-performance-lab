@@ -3,15 +3,16 @@ import type { LabInsightsResult } from "./labInsightsResult";
 function object(value:unknown):Record<string,any>{return value && typeof value==="object" && !Array.isArray(value) ? value as Record<string,any> : {};}
 function rows(value:unknown):Record<string,any>[] {return Array.isArray(value) ? value.map(object) : [];}
 function count(value:unknown):number|null {return typeof value==="number" && Number.isInteger(value) && value>=0 ? value : null;}
-const broad=/^(technical|tactical|mental|target difficulty|unknown|not sure|fatigue|wind\/weather)$/i;
 export function technicalTestSupported(packet:unknown) {
-  const data=object(packet), coverage=object(data.missCoverage);
-  const explained=count(coverage.specificReasonClays);
-  return explained!==null && explained>=6 && rows(data.repeatedMissCategories).some(pattern=>typeof pattern.label==="string" && Boolean(pattern.label.trim()) && pattern.isBroad===false && !broad.test(String(pattern.label)) && count(pattern.count)!>=3 && count(pattern.sessionCount)!>=2);
+  const data=object(packet);
+  return rows(data.repeatedMissObservations).some(pattern=>typeof pattern.label==="string" && Boolean(pattern.label.trim()) && typeof pattern.discipline==="string" && pattern.discipline!=="Unknown/Other" && count(pattern.totalTargets)!>0 && count(pattern.comparableObservationClays)!>=6 && count(pattern.count)!>=3 && count(pattern.sessionCount)!>=2);
 }
 /** A saved score is evidence of a result, never authority to exclude a possible cause. */
 export function assertNoUnsupportedCausalExclusion(text:string) {
-  if(/\b(?:this proves|the cause (?:is|was)|you miss(?:ed)? because|misses (?:are|were) caused by)\b/i.test(text) || /\b(?:is|are)\s+not\s+(?:a|the)\s+(?:primary|key|main)\s+(?:issue|factor|problem|cause)\b/i.test(text) || /\breduces?\s+(?:the\s+)?likelihood\s+that\b/i.test(text) || /\b(?:rules? out|excludes?)\s+(?:timing|fatigue|focus|routine)\b/i.test(text)) throw new Error("Unsupported causal exclusion");
+  // Strip explicit negations of the prohibited claim, not the rest of the sentence.
+  const claims=text.replace(/\b(?:do(?:es)? not|did not|cannot|can not|can't|doesn't|don't|didn't|never)\s+(?:rule out|exclude|prove)\b/gi,"withholds conclusion about")
+    .replace(/\b(?:cannot|can not|can't|do(?:es)? not|don't|doesn't)\s+(?:conclude|establish|say|show)\s+(?:that\s+)?the cause (?:is|was)\b/gi,"withholds causal conclusion about");
+  if(/\b(?:this proves|the cause (?:is|was)|you miss(?:ed)? because|misses (?:are|were) caused by)\b/i.test(claims) || /\b(?:is|are)\s+not\s+(?:a|the)\s+(?:primary|key|main)\s+(?:issue|factor|problem|cause)\b/i.test(claims) || /\breduces?\s+(?:the\s+)?likelihood\s+that\b/i.test(claims) || /\b(?:rules? out|excludes?)\s+(?:timing|fatigue|focus|routine)\b/i.test(claims)) throw new Error("Unsupported causal exclusion");
 }
 /** Useful observation task when the selected records cannot support a technical test. */
 export function buildObservationInsights(packet:unknown):LabInsightsResult {

@@ -141,3 +141,18 @@ assert.equal(baselineReport.aiEvidencePacket.startMiddleEndMissDistribution.stat
 assert.equal(baselineReport.aiEvidencePacket.targetExposure.length,0,'unsupported planned exposure is not offered to the model as a denominator');
 assert.equal(baselineReport.aiEvidencePacket.trainingVsCompetition.competitionAverageHitRate,null,'mixed disciplines are not averaged into a training-comparison claim');
 assert.deepEqual((await import('../.coach-report-evidence-test-build/analysis/deterministicSessionAnalysis.js')).missCauseValues({missed_target:'Both targets in pair',main_reason:'Technical',first_main_reason:'Behind',second_main_reason:'Unknown'}),['Behind',null]);
+
+// Supported UI data: location goes in where_miss, broad reason stays Technical.
+const realSessions=[0,1].map(i=>({id:`observed-${i}`,discipline:'Compak Sporting',session_type:'Training',own_score:22,total_targets:25}));
+const realMisses=Object.fromEntries(realSessions.map(session=>[session.id,Array.from({length:3},()=>({where_miss:'Behind',main_reason:'Technical'}))]));
+const observed=buildCoachReportEvidence({sessions:realSessions,missesBySession:realMisses});
+assert.equal(observed.missCoverage.specificReasonClays,0,'where is never promoted to cause');
+assert.equal(observed.missCoverage.specificObservationClays,6);
+assert.equal(observed.analysisCapabilities.canSuggestTechnicalTest,true,'real UI values can support a provisional observation test');
+assert.equal(observed.repeatedMissObservations[0].sessionCount,2);
+const observationReport=buildPeriodCoachReport({sessions:realSessions,missesBySession:realMisses,fromDate:'2026-01-01',toDate:'2026-12-15'});
+assert.equal(observationReport.aiEvidencePacket.repeatedMissObservations[0].count,6);
+for(const changes of [{discipline:'FITASC Sporting'},{session_type:'Competition'},{total_targets:50},{shooting_format:'different'}]) {
+ const separate=buildCoachReportEvidence({sessions:[realSessions[0],{...realSessions[1],...changes}],missesBySession:realMisses});
+ assert.equal(separate.analysisCapabilities.canSuggestTechnicalTest,false,'different scopes cannot combine repeated observations');
+}

@@ -1,5 +1,7 @@
 # Lab evidence boundaries — production finding and correction
 
+The post-merge implementation review found an unreachable reason-based gate and a negation false positive. Both are corrected in the follow-up described in `lab-supported-observations.md`; specific locations are separate from documented causes. The historical implementation description below is superseded where it describes gate eligibility.
+
 During the 2026-12-15 production audit, the full-history AI response converted an absence of a clear phase pattern into "timing ... is not a primary issue" and "reduces likelihood that round phase is a key factor". That inference was unsupported by sparse, unrepresentative logs. This is a release-blocking finding, not a passing AI test.
 
 ## Deterministic eligibility and scope

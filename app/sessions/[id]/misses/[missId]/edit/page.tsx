@@ -104,9 +104,9 @@ const pairMissedOptions = [
   "Unknown",
 ];
 const emptyDetail = (): Detail => ({
-  whereMiss: "Behind",
-  mainReason: "Technical",
-  targetRead: "Normal",
+  whereMiss: "Not sure",
+  mainReason: "Unknown",
+  targetRead: "Unknown",
   comment: "",
 });
 
@@ -114,22 +114,22 @@ function detailFrom(miss: Miss | null, prefix?: "first" | "second"): Detail {
   if (!miss) return emptyDetail();
   if (prefix === "first")
     return {
-      whereMiss: miss.first_where_miss || miss.where_miss || "Behind",
-      mainReason: miss.first_main_reason || miss.main_reason || "Technical",
-      targetRead: miss.first_target_read || miss.target_read || "Normal",
+      whereMiss: miss.first_where_miss || miss.where_miss || "Not sure",
+      mainReason: miss.first_main_reason || miss.main_reason || "Unknown",
+      targetRead: miss.first_target_read || miss.target_read || "Unknown",
       comment: miss.first_comment || "",
     };
   if (prefix === "second")
     return {
-      whereMiss: miss.second_where_miss || miss.where_miss || "Behind",
-      mainReason: miss.second_main_reason || miss.main_reason || "Technical",
-      targetRead: miss.second_target_read || miss.target_read || "Normal",
+      whereMiss: miss.second_where_miss || miss.where_miss || "Not sure",
+      mainReason: miss.second_main_reason || miss.main_reason || "Unknown",
+      targetRead: miss.second_target_read || miss.target_read || "Unknown",
       comment: miss.second_comment || "",
     };
   return {
-    whereMiss: miss.where_miss || "Behind",
-    mainReason: miss.main_reason || "Technical",
-    targetRead: miss.target_read || "Normal",
+    whereMiss: miss.where_miss || "Not sure",
+    mainReason: miss.main_reason || "Unknown",
+    targetRead: miss.target_read || "Unknown",
     comment: miss.comment || "",
   };
 }

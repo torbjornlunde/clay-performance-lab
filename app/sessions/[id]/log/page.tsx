@@ -96,9 +96,9 @@ type RecentMiss = {
 };
 
 const defaultDetail = (): MissDetail => ({
-  whereMiss: "Behind",
-  mainReason: "Technical",
-  targetRead: "Normal",
+  whereMiss: "Not sure",
+  mainReason: "Unknown",
+  targetRead: "Unknown",
   comment: "",
 });
 

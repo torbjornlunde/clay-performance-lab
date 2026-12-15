@@ -34,7 +34,7 @@ function deps({ user = { id: 'u1' }, openAiText = 'Coach summary\n- Good', captu
     openAiFetch: async (_url, init) => { capture.openAiBody = JSON.parse(init.body); return new Response(JSON.stringify({ output_text: openAiText }), { status: 200 }); },
   };
 }
-const aiReady={missCoverage:{specificReasonClays:6,registeredMissedClays:6,registeredMissRows:6,unknownReasonClays:0,completeSessions:2,selectedSessions:2},repeatedMissCategories:[{label:'Behind',isBroad:false,count:6,sessionCount:2,discipline:'Sporting'}]};
+const aiReady={repeatedMissObservations:[{label:'Behind',discipline:'Sporting',sessionType:'Training',totalTargets:25,comparableObservationClays:6,count:6,sessionCount:2}],missCoverage:{specificReasonClays:6,registeredMissedClays:6,registeredMissRows:6,unknownReasonClays:0,completeSessions:2,selectedSessions:2},repeatedMissCategories:[{label:'Behind',isBroad:false,count:6,sessionCount:2,discipline:'Sporting'}]};
 function req(packet, headers = {}) { return new Request('https://app.test/api/coach-report/generate', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ evidencePacket: {...aiReady,...packet} }) }); }
 
 let response = await handleCoachReportGenerate(req({ selectedSessions: [] }), deps({ user: null }));
@@ -113,7 +113,7 @@ console.log('coach report AI focused tests passed');
 
 assert.equal(__test.sanitizeEvidencePacket({observedFacts:Array.from({length:301},(_,id)=>({id}))}).observedFacts.length,301,"long histories are never silently truncated to 200 evidence rows");
 const thinCapture={};
-response=await handleCoachReportGenerate(req({evidenceLevels:{observedFacts:Array.from({length:65},(_,id)=>({id,discipline:'Compak Sporting',type:id<62?'Competition':'Training'}))},missCoverage:{selectedSessions:65,registeredMissRows:122,registeredMissedClays:123,specificReasonClays:0,unknownReasonClays:106,completeSessions:8},repeatedMissCategories:[{label:'Technical',discipline:'Compak Sporting',count:10,sessionCount:3,isBroad:true}]}),deps({capture:thinCapture}),'shooter');
+response=await handleCoachReportGenerate(req({evidenceLevels:{observedFacts:Array.from({length:65},(_,id)=>({id,discipline:'Compak Sporting',type:id<62?'Competition':'Training'}))},repeatedMissObservations:[],missCoverage:{selectedSessions:65,registeredMissRows:122,registeredMissedClays:123,specificReasonClays:0,unknownReasonClays:106,completeSessions:8},repeatedMissCategories:[{label:'Technical',discipline:'Compak Sporting',count:10,sessionCount:3,isBroad:true}]}),deps({capture:thinCapture}),'shooter');
 assert.equal(response.status,200);
 const thin=await response.json();
 assert.equal(thin.origin,'deterministic','thin evidence produces a saved-data observation task, not a technical AI diagnosis');
@@ -125,6 +125,12 @@ assert.doesNotMatch(thin.reportText,/timing.*not a primary issue/i);
 response=await handleCoachReportGenerate(req(aiReady),deps({openAiText:JSON.stringify({...structuredInsights,cards:structuredInsights.cards.map((card,index)=>index===0?{...card,items:['No clear pattern emerges, indicating timing is not a primary issue.']}:card)})}),'shooter');
 assert.equal(response.status,502,'the actual production causal-exclusion failure is rejected even for richer evidence');
 const thinCoachCapture={};
-response=await handleCoachReportGenerate(req({missCoverage:{specificReasonClays:0},repeatedMissCategories:[]}),deps({capture:thinCoachCapture}));
+response=await handleCoachReportGenerate(req({repeatedMissObservations:[],missCoverage:{specificReasonClays:0},repeatedMissCategories:[]}),deps({capture:thinCoachCapture}));
 assert.equal((await response.json()).origin,'deterministic','Coach brief obeys the same technical-evidence gate');
 assert.equal(thinCoachCapture.openAiBody,undefined);
+
+for(const text of ['The available records do not rule out timing, fatigue, focus or another explanation.','We cannot conclude the cause is fatigue.']) {
+ const result={...structuredInsights,cards:structuredInsights.cards.map((card,index)=>index===4?{...card,items:[text]}:card)};
+ response=await handleCoachReportGenerate(req(aiReady),deps({openAiText:JSON.stringify(result)}),'shooter');
+ assert.equal(response.status,200,'qualified uncertainty must not reject useful richer evidence');
+}
