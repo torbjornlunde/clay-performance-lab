@@ -1,3 +1,4 @@
+import { technicalTestSupported, buildObservationInsights, observationCoachText, assertNoUnsupportedCausalExclusion } from "@/lib/ai/evidencePolicy";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { buildCoachReportPrompt, COACH_REPORT_AI_SECTIONS } from "@/lib/ai/coachReportPrompt";
@@ -97,6 +98,10 @@ export async function handleCoachReportGenerate(request: Request, deps: CoachRep
   const packet = await evidencePacketFromRequest(request);
   if (!packet.ok) return NextResponse.json({ error: packet.error }, { status: packet.status });
   try {
+    if(!technicalTestSupported(packet.evidencePacket)) {
+      const observation=validateLabInsightsResult(buildObservationInsights(packet.evidencePacket));
+      return NextResponse.json({origin:"deterministic",reportText:audience==="shooter" ? labInsightsPlainText(observation) : observationCoachText(observation),...(audience==="shooter"?observation:{}),sections:audience==="shooter"?LAB_INSIGHTS_AI_SECTIONS:COACH_REPORT_AI_SECTIONS});
+    }
     const env = deps.env || process.env;
     const apiKey = env.OPENAI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "AI analysis is not configured." }, { status: 503 });
@@ -104,6 +109,7 @@ export async function handleCoachReportGenerate(request: Request, deps: CoachRep
     const response = await openAiFetch("https://api.openai.com/v1/responses", { method: "POST", signal: AbortSignal.timeout(60_000), headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: env.OPENAI_COACH_REPORT_MODEL || "gpt-4.1-mini", input: [{ role: "user", content: [{ type: "input_text", text: audience === "shooter" ? buildLabInsightsPrompt(packet.evidencePacket) : buildCoachReportPrompt(packet.evidencePacket) }] }], temperature: 0.3, ...(audience === "shooter" ? { max_output_tokens: 2500, text: { format: { type: "json_schema", name: "lab_insights", strict: true, schema: labInsightsJsonSchema } } } : {}) }) });
     if (!response.ok) return NextResponse.json({ error: "AI analysis failed. The evidence preview is still available." }, { status: 502 });
     const reportText = textFromResponse(await response.json());
+    try {assertNoUnsupportedCausalExclusion(reportText);} catch {return NextResponse.json({error:"The response made an unsupported causal claim. Your saved evidence is unchanged; try again."},{status:502});}
     if (!reportText) return NextResponse.json({ error: "AI analysis returned an empty response." }, { status: 502 });
     let insights;
     if (audience === "shooter") {
@@ -111,7 +117,7 @@ export async function handleCoachReportGenerate(request: Request, deps: CoachRep
       catch { return NextResponse.json({ error: "AI returned incomplete insights. Your data is unchanged; try again." }, { status: 502 }); }
     }
     await recordFeatureUsage(auth.supabase, featureKey, auth.userId, { route: audience === "shooter" ? "/api/lab-insights/generate" : "/api/coach-report/generate" });
-    return NextResponse.json({ reportText: insights ? labInsightsPlainText(insights) : reportText, ...(insights || {}), sections: audience === "shooter" ? LAB_INSIGHTS_AI_SECTIONS : COACH_REPORT_AI_SECTIONS });
+    return NextResponse.json({ origin:"ai", reportText: insights ? labInsightsPlainText(insights) : reportText, ...(insights || {}), sections: audience === "shooter" ? LAB_INSIGHTS_AI_SECTIONS : COACH_REPORT_AI_SECTIONS });
   } catch (error) {
     if (error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)) return NextResponse.json({ error: "AI took too long. Your data is unchanged; try again." }, { status: 504 });
     return NextResponse.json({ error: "AI analysis failed. The evidence preview is still available." }, { status: 500 });

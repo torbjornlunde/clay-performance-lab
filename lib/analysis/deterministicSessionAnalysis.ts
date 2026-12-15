@@ -1,4 +1,6 @@
 import { resultScore } from "../results/metrics";
+import { missCauseValues } from "../misses/evidence";
+export {missCauseValues} from "../misses/evidence";
 import { isStatisticalSession } from "../results/provenance";
 import { postTargetUnitLabel } from "../disciplines";
 import { normalizeLeirdueDisciplineLabel } from "../leirdue/normalize";
@@ -204,13 +206,6 @@ function uniqueClayAtoms(expanded: Array<{ atoms: ClayAtom[]; ambiguous: boolean
     }
   }
   return { atoms: [...unique.values()], duplicateCount, ambiguousRows };
-}
-
-/** One reason per missed clay, retaining unknown causes and double-miss detail. */
-export function missCauseValues(miss:AnalysisMiss) {
-  const shared=key(miss.main_reason);
-  if(miss.missed_target==="Both targets in pair") return [key(miss.first_main_reason)||shared,key(miss.second_main_reason)||shared];
-  return [key(miss.missed_target==="Second target in pair" ? miss.second_main_reason : miss.first_main_reason)||shared];
 }
 
 /** Failure rates require reconciled missed clays and reviewed complete exposure. */

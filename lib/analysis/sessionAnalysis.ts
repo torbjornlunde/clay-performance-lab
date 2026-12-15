@@ -1,4 +1,5 @@
-import { normalizePresentation } from "@/lib/misses/presentation";
+import { normalizePresentation } from "../misses/presentation";
+import { knownMissValue, missCauseValues, BROAD_MISS_REASONS } from "../misses/evidence";
 
 export type MissForAnalysis = {
   course_number: number | null;
@@ -107,86 +108,19 @@ function fmt(counts: Record<string, number>) {
     : "No data";
 }
 
-function hasAny(...values: (string | null | undefined)[]) {
-  return values.some(
-    (value) => value !== null && value !== undefined && value !== "",
-  );
-}
-
 function expandMisses(misses: MissForAnalysis[]) {
-  const detailed: DetailedMiss[] = [];
-
-  for (const miss of misses) {
-    const hasFirst = hasAny(
-      miss.first_where_miss,
-      miss.first_main_reason,
-      miss.first_target_read,
-      miss.first_comment,
-    );
-    const hasSecond = hasAny(
-      miss.second_where_miss,
-      miss.second_main_reason,
-      miss.second_target_read,
-      miss.second_comment,
-    );
-    const base = {
-      course_number: miss.course_number,
-      plate: miss.plate,
-      target_number: miss.target_number,
-      target_type: analysisPresentation(miss),
-      target_label:
-        normalizeLabel(
-          miss.shooting_order_label ||
-            miss.presented_pair_label ||
-            miss.target_label,
-        ) || miss.target_label,
-    };
-
-    if (miss.missed_target === "Both targets in pair") {
-      detailed.push({
-        ...base,
-        targetPosition: "First",
-        where_miss: miss.first_where_miss || miss.where_miss,
-        main_reason: miss.first_main_reason || miss.main_reason,
-      });
-      detailed.push({
-        ...base,
-        targetPosition: "Second",
-        where_miss: miss.second_where_miss || miss.where_miss,
-        main_reason: miss.second_main_reason || miss.main_reason,
-      });
-      continue;
-    }
-
-    if (hasFirst) {
-      detailed.push({
-        ...base,
-        targetPosition: "First",
-        where_miss: miss.first_where_miss || miss.where_miss,
-        main_reason: miss.first_main_reason || miss.main_reason,
-      });
-      continue;
-    }
-
-    if (hasSecond) {
-      detailed.push({
-        ...base,
-        targetPosition: "Second",
-        where_miss: miss.second_where_miss || miss.where_miss,
-        main_reason: miss.second_main_reason || miss.main_reason,
-      });
-      continue;
-    }
-
-    detailed.push({
-      ...base,
-      targetPosition: normalizeMissedTarget(miss.missed_target),
-      where_miss: miss.where_miss,
-      main_reason: miss.main_reason,
-    });
-  }
-
-  return detailed;
+  return misses.flatMap(miss=>{
+    const causes=missCauseValues(miss);
+    const base={course_number:miss.course_number,plate:miss.plate,target_number:miss.target_number,target_type:analysisPresentation(miss),target_label:normalizeLabel(miss.shooting_order_label || miss.presented_pair_label || miss.target_label)};
+    const where=(value:string|null|undefined)=>knownMissValue(value?.trim() ? value : miss.where_miss);
+    if(miss.missed_target==="Both targets in pair") return [
+      {...base,targetPosition:"First",main_reason:causes[0],where_miss:where(miss.first_where_miss)},
+      {...base,targetPosition:"Second",main_reason:causes[1],where_miss:where(miss.second_where_miss)},
+    ];
+    const position=normalizeMissedTarget(miss.missed_target);
+    const location=position==="First" ? miss.first_where_miss : position==="Second" ? miss.second_where_miss : null;
+    return [{...base,targetPosition:position,main_reason:causes[0],where_miss:where(location)}];
+  });
 }
 
 function dominantMessage(
@@ -195,7 +129,7 @@ function dominantMessage(
   messageFor: (key: string) => string,
 ) {
   const [key, count] = topEntry(counts);
-  if (!key || !total || count / total < 0.4 || key === "Unknown") return null;
+  if (!knownMissValue(key) || !total || count / total < 0.4) return null;
   return messageFor(key);
 }
 
@@ -217,41 +151,41 @@ function buildMainPattern(args: {
       ? "Several misses were logged with reversed shooting order."
       : null,
     dominantMessage(args.byMissedTarget, args.total, (key) => {
-      if (key === "Second") return "Most misses are on second target in pairs.";
-      if (key === "First") return "Most misses are on first target in pairs.";
-      if (key === "Both") return "Most misses are on both targets in pairs.";
-      if (key === "Single") return "Most misses are on single targets.";
-      return `Most misses are logged as ${key}.`;
+      if (key === "Second") return "Most recorded missed clays are on second target in pairs.";
+      if (key === "First") return "Most recorded missed clays are on first target in pairs.";
+      if (key === "Both") return "Most recorded missed clays are on both targets in pairs.";
+      if (key === "Single") return "Most recorded missed clays are on single targets.";
+      return `Most recorded missed clays are logged as ${key}.`;
     }),
     dominantMessage(
       args.byTargetType,
       args.total,
-      (key) => `Most misses are connected to ${key.toLowerCase()}.`,
+      (key) => `Most recorded missed clays are connected to ${key.toLowerCase()}.`,
     ),
     dominantMessage(
       args.byTargetLabel,
       args.total,
-      (key) => `Most misses are on machine/target ${key}.`,
+      (key) => `Most recorded missed clays are on machine/target ${key}.`,
     ),
     dominantMessage(
       args.byCourse,
       args.total,
-      (key) => `Most misses are on course/post ${key}.`,
+      (key) => `Most recorded missed clays are on course/post ${key}.`,
     ),
     dominantMessage(
       args.byPlate,
       args.total,
-      (key) => `Most misses are on plate/stand ${key}.`,
+      (key) => `Most recorded missed clays are on plate/stand ${key}.`,
     ),
     dominantMessage(
       args.byReason,
       args.total,
-      (key) => `Most misses are caused by ${key}.`,
+      (key) => `The recorded reason ${key} is frequent among logged missed clays; it is not a proven cause.`,
     ),
     dominantMessage(
       args.byWhere,
       args.total,
-      (key) => `Most misses are ${key.toLowerCase()}.`,
+      (key) => `Most recorded missed clays are ${key.toLowerCase()}.`,
     ),
   ].filter((message): message is string => Boolean(message));
 
@@ -260,36 +194,12 @@ function buildMainPattern(args: {
     : ["Misses are spread across several situations."];
 }
 
-function buildRecommendation(
-  byTargetPosition: Record<string, number>,
-  byTargetType: Record<string, number>,
-  byReason: Record<string, number>,
-) {
-  const position = topKey(byTargetPosition);
-  const targetType = topKey(byTargetType);
-  const reason = topKey(byReason);
-
-  if (position === "Second")
-    return [
-      "Train transition and second-target pickup. Commit to the first break point and the second pickup point before calling.",
-    ];
-  if (position === "First")
-    return [
-      "Work on setup, hold point and visual pickup before the first shot.",
-    ];
-  if (targetType === "Single" || position === "Single")
-    return ["Review hold point, line and timing on single targets."];
-  if (reason === "Technical")
-    return ["Focus on movement, line and follow-through."];
-  if (reason === "Tactical")
-    return ["Plan hold point, break point and transition before calling."];
-  if (reason === "Mental")
-    return ["Use a reset routine and simplify decisions before calling."];
-  if (reason === "Fatigue")
-    return ["Watch energy management and concentration late in the session."];
-  if (reason === "Wind/weather")
-    return ["Note wind direction and adjust hold/break point earlier."];
-  return ["Log more misses before drawing strong conclusions."];
+function buildRecommendation(byReason:Record<string,number>,total:number) {
+  const known=Object.entries(byReason).filter(([label])=>knownMissValue(label) && !BROAD_MISS_REASONS.test(label));
+  const documented=known.reduce((sum,[,count])=>sum+count,0);
+  const candidate=known.filter(([,count])=>count>=3).sort((a,b)=>b[1]-a[1])[0];
+  if(!candidate || documented<total/2) return ["Record a complete comparable round with hits, misses and specific per-clay observations before choosing a technical change."];
+  return [`Test whether the recorded ${candidate[0].toLowerCase()} observation recurs on 25–50 comparable targets. Record targets presented, hits and misses, and ask a coach to observe it before choosing a technical change.`];
 }
 
 export function analyzeMisses(misses: MissForAnalysis[]) {
@@ -315,7 +225,7 @@ export function analyzeMisses(misses: MissForAnalysis[]) {
   );
   const byTargetType = countBy(detailedMisses.map((miss) => miss.target_type));
   const byMissedTarget = countBy(
-    normalizedMisses.map((miss) => miss.missed_target),
+    normalizedMisses.flatMap((miss) => miss.missed_target==="Both" ? ["Both","Both"] : [miss.missed_target]),
   );
   const byTargetPosition = countBy(
     detailedMisses.map((miss) => miss.targetPosition),
@@ -342,11 +252,7 @@ export function analyzeMisses(misses: MissForAnalysis[]) {
     byCourse,
     byPlate,
   });
-  const recommendation = buildRecommendation(
-    byTargetPosition,
-    byTargetType,
-    byReason,
-  );
+  const recommendation = buildRecommendation(byReason,total);
 
   return {
     total,

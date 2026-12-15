@@ -69,7 +69,8 @@
     "test:reflection-evidence": "node scripts/run-reflection-evidence-tests.mjs",
     "test:read-rows": "node scripts/run-read-rows-tests.mjs",
     "test:cross-result-duplicates": "node scripts/run-cross-result-duplicate-tests.mjs",
-    "test:context-refresh": "node scripts/run-context-refresh-tests.mjs"
+    "test:context-refresh": "node scripts/run-context-refresh-tests.mjs",
+    "test:miss-evidence-boundaries": "node scripts/run-miss-evidence-boundaries-tests.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",
