@@ -1,3 +1,4 @@
+import { verifiedSharedYearCoverage } from "./cacheCoverage";
 import { applySharedCacheEvidence, sharedCacheNeedsSourceRefresh, SHARED_LEIRDUE_PARSER_VERSION, sumDisjointCacheRounds } from "./cacheEvidence";
 import "server-only";
 import { createHash } from "crypto";
@@ -835,7 +836,7 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
     variantPattern ? readNameRows("variant", variantPattern) : Promise.resolve({ rows: [] as SharedResultRow[], error: null }),
     supabase
       .from("leirdue_year_ingestion_status")
-      .select("status")
+      .select("status,parser_version")
       .eq("year", input.year)
       .maybeSingle(),
   ]);
@@ -877,7 +878,8 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
   const deduped = dedupeSharedCandidatesSemantically(candidatesBeforeSemanticDeduplication, normalizedName);
   const candidates = deduped.candidates;
   const reviewableCount = candidates.filter((candidate) => candidate.category !== "control" && candidate.ownScore !== null && (candidate.totalTargets !== null || candidate.sourceRefreshRequired)).length;
-  const coverageStatus = (statusResult.data?.status as SharedLeirdueSearchStats["coverageStatus"] | undefined) || (statusResult.error ? "unknown" : "not_started");
+  const coverageStatus = statusResult.error ? "unknown" : statusResult.data
+    ? verifiedSharedYearCoverage(statusResult.data, rows.some(sharedCacheNeedsSourceRefresh)) : "not_started";
   return {
     candidates,
     stats: { ok: true, error: statusResult.error ? `Shared Leirdue ingestion status read failed: ${statusResult.error.message}` : null, queryDurationMs: Date.now() - started, rowsFound: reviewableRows.length, totalRows: rows.length, validCount, needsReviewCount, invalidCount, failedCount, reviewableCount, ignoredInvalidCount, exactNameRowsFound: exactRows.length, clubSuffixedRowsFound: prefixedRows.length, ambiguousNameRowsRejected, rowsBeforeSemanticDeduplication: candidatesBeforeSemanticDeduplication.length, canonicalCandidatesAfterSemanticDeduplication: candidates.length, duplicateSourceListsHidden: deduped.hidden, acceptedNameMatchReasons, semanticEventGroupDiagnostics: [...rowStageDiagnostics, ...deduped.diagnostics], coverageStatus, indexingComplete: coverageStatus === "complete", liveCrawlStarted: false as const },

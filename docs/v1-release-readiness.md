@@ -91,3 +91,13 @@ A post-merge #351 P2 requires cache proof to identify the concrete original snap
 #352 deployed READY as `177f5c782967d0d0842f02126a9eb769f60debad` after all 65 test/safety commands passed. Fresh production XLSX is verified with six sheets, numeric sample count 62, real timestamp date, 66 unique retained session IDs, valid child relations, and unchanged statistical 65 / 62 / 3 and 122 miss rows / 123 clays. Native spreadsheet apps remain unverified.
 
 Two post-merge #352 findings require multi-day proof to cover every contributor and current source series to retain the same representation in preview and proof. The follow-up carries/re-verifies all disjoint daily snapshots, keeps unknown overall winner/place, preserves explicit zero rounds and retains raw current-parser series (including ten Leirduesti posts). See `docs/cache-aggregate-snapshots.md`. No automatic private-data repair was performed.
+
+## Verified production checkpoint after #353
+
+#353 deployed READY at `8bedaea15ef369114bdea719d753287d9925f6d3` after 66 test/safety commands, typecheck and production build passed. The #351 snapshot-binding review and both #352 contribution/series threads are resolved against deployed fixes. No #353 inline finding was present at the post-deployment check.
+
+Actual Quick score: blank hits/misses stay unknown, explicit zero misses gives 25/25 for that course while incomplete totals stay unknown, and 26 misses on 25 targets gives no derived score rather than clamping. No session saved in this check.
+
+The coverage follow-up requires current-parser evidence in both status writers and search; see `docs/cache-version-coverage.md`. This does not bulk reparse the old cache. The original-source refresh requirement remains for unverified entries.
+
+Outstanding gates: actual ClayArena/full import-save, scorecard upload/review, native phone/PWA offline/reconnect, full account lifecycle and native Numbers compatibility. No v1 signoff.

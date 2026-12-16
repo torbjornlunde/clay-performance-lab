@@ -1,3 +1,4 @@
+import { countCurrentSharedYearRows, sharedYearParserVersion } from "@/lib/leirdue/cacheCoverage";
 import { SHARED_LEIRDUE_PARSER_VERSION } from "@/lib/leirdue/cacheEvidence";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
@@ -122,20 +123,22 @@ async function recordJobHealth(service: Service, input: { startedAt: string; sta
 }
 
 async function updateYearCoverage(service: Service, year: number) {
-  const [events, pendingEvents, pendingLists, reviewLists, shooterRows] = await Promise.all([
+  const [events, pendingEvents, pendingLists, reviewLists, shooterRows, currentRows] = await Promise.all([
     service.from("leirdue_event_index").select("id", { count: "exact", head: true }).eq("year", year),
     service.from("leirdue_event_index").select("id", { count: "exact", head: true }).eq("year", year).eq("ingestion_status", "pending"),
     service.from("leirdue_result_list_index").select("id", { count: "exact", head: true }).eq("year", year).eq("ingestion_status", "pending"),
     service.from("leirdue_result_list_index").select("id", { count: "exact", head: true }).eq("year", year).eq("ingestion_status", "needs_review"),
     service.from("leirdue_shared_shooter_results").select("id", { count: "exact", head: true }).eq("year", year),
+    countCurrentSharedYearRows(service, year),
   ]);
   for (const result of [events, pendingEvents, pendingLists, reviewLists, shooterRows]) if (result.error) throw result.error;
+  const parserVersion = sharedYearParserVersion(shooterRows.count, currentRows);
   const remaining = (pendingEvents.count || 0) + (pendingLists.count || 0) + (reviewLists.count || 0);
-  const status = remaining === 0 && (shooterRows.count || 0) > 0 ? "complete" : "incomplete";
-  const fields = { status, discovered_events: events.count || 0, pending_events: pendingEvents.count || 0, pending_result_lists: pendingLists.count || 0, needs_review_result_lists: reviewLists.count || 0, shooter_result_rows: shooterRows.count || 0, remaining_work_count: remaining, updated_at: new Date().toISOString() };
+  const status = parserVersion === PARSER_VERSION && remaining === 0 && (shooterRows.count || 0) > 0 ? "complete" : "incomplete";
+  const fields = { parser_version: parserVersion, status, discovered_events: events.count || 0, pending_events: pendingEvents.count || 0, pending_result_lists: pendingLists.count || 0, needs_review_result_lists: reviewLists.count || 0, shooter_result_rows: shooterRows.count || 0, remaining_work_count: remaining, updated_at: new Date().toISOString() };
   const { data: existing, error: readError } = await service.from("leirdue_year_ingestion_status").select("year").eq("year", year).maybeSingle();
   if (readError) throw readError;
-  const write = existing ? await service.from("leirdue_year_ingestion_status").update(fields).eq("year", year) : await service.from("leirdue_year_ingestion_status").insert({ year, parser_version: PARSER_VERSION, ...fields });
+  const write = existing ? await service.from("leirdue_year_ingestion_status").update(fields).eq("year", year) : await service.from("leirdue_year_ingestion_status").insert({ year, ...fields });
   if (write.error) throw write.error;
 }
 
