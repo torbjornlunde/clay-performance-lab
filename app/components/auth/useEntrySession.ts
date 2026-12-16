@@ -10,17 +10,25 @@ export function useEntrySession(): EntrySessionState {
 
   useEffect(() => {
     let active = true;
+    let revision = 0;
 
     async function resolvePersistedSession() {
-      const { data } = await supabase.auth.getSession();
-      if (!active) return;
-      setState(data.session?.user ? "authenticated" : "unauthenticated");
+      const requestedRevision = revision;
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (!active) return;
+        if (requestedRevision !== revision) return;
+        setState(!error && data.session?.user ? "authenticated" : "unauthenticated");
+      } catch {
+        if (active && requestedRevision === revision) setState("unauthenticated");
+      }
     }
 
     resolvePersistedSession();
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
+      revision += 1;
       setState(session?.user ? "authenticated" : "unauthenticated");
     });
 

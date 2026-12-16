@@ -101,3 +101,12 @@ Actual Quick score: blank hits/misses stay unknown, explicit zero misses gives 2
 The coverage follow-up requires current-parser evidence in both status writers and search; see `docs/cache-version-coverage.md`. This does not bulk reparse the old cache. The original-source refresh requirement remains for unverified entries.
 
 Outstanding gates: actual ClayArena/full import-save, scorecard upload/review, native phone/PWA offline/reconnect, full account lifecycle and native Numbers compatibility. No v1 signoff.
+
+## December 16 checkpoint
+
+#354 deployed READY at `23f92ff02f994f38bb55be7774e8ed25de5b6c86`; all 67 test/safety commands, typecheck and production build passed. No inline finding at the post-deployment check. Closed superseded old PRs #37, #38, #44, #45 and #46 after comparing their diffs with main; each closure records concrete replacement paths, without merging old code or deleting branches.
+
+Account audit follow-up corrects immediate-session versus confirmation-required signup, rejected auth-request recovery, stale startup session races and explicit invalid recovery links falling back to a stored session. See `docs/auth-flow-recovery.md`. Production email/lifecycle and native device gates remain open until independently exercised.
+
+
+Controlled QA production-service verification on December 16 passed fresh recovery-email delivery/link verification, exact `/reset-password` redirect, password update/login, refresh and logout refresh-token revocation. The QA account's private Sessions query returned no rows. Only the controlled QA credential changed; owner login and shooting data were untouched. This is service-level evidence, not full browser lifecycle or actual session-expiry verification. All 68 automated test/safety commands passed on the authentication follow-up, with typecheck and production build.

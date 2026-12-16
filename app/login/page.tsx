@@ -49,19 +49,17 @@ export default function LoginPage() {
     setSubmitting(true);
     setMsg("");
     const redirectTo = `${window.location.origin}/reset-password`;
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo,
-    });
-    setSubmitting(false);
-
-    if (error) {
-      setMsg("Password reset could not be started. Check the email format and try again.");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+      if (error) throw error;
+      setMsg(PASSWORD_RESET_SENT_MESSAGE);
+      setMessageKind("success");
+    } catch {
+      setMsg("Password reset could not be started. Check your connection and email, then try again.");
       setMessageKind("error");
-      return;
+    } finally {
+      setSubmitting(false);
     }
-
-    setMsg(PASSWORD_RESET_SENT_MESSAGE);
-    setMessageKind("success");
   }
 
   async function submit(event?: FormEvent<HTMLFormElement>) {
@@ -93,33 +91,41 @@ export default function LoginPage() {
       return;
     }
 
-    const res =
-      mode === "signIn"
+    try {
+      const res = mode === "signIn"
         ? await supabase.auth.signInWithPassword({ email: normalizedEmail, password })
         : await supabase.auth.signUp({
             email: normalizedEmail,
             password,
             options: { data: { full_name: trimmedFullName, name: trimmedFullName, display_name: trimmedFullName } },
           });
-
-    setSubmitting(false);
-
-    if (res.error) {
-      setMsg(mode === "signIn" ? LOGIN_HELP_MESSAGE : res.error.message);
-      setMessageKind("error");
-      return;
-    }
-
-    if (mode === "signUp") {
-      setMsg("Account created. Confirm your email, then sign in to get started.");
-      setMessageKind("success");
-      setMode("signIn");
+      if (res.error) {
+        setMsg(mode === "signIn" ? LOGIN_HELP_MESSAGE : res.error.message);
+        setMessageKind("error");
+        return;
+      }
+      if (mode === "signIn" && !res.data.session) {
+        setMsg(LOGIN_HELP_MESSAGE);
+        setMessageKind("error");
+        return;
+      }
       setPassword("");
-      setFullName("");
-      return;
+      if (mode === "signUp") {
+        setFullName("");
+        if (!res.data.session) {
+          setMsg("Check your email to confirm your account, then sign in to get started.");
+          setMessageKind("success");
+          setMode("signIn");
+          return;
+        }
+      }
+      router.replace("/dashboard");
+    } catch {
+      setMsg("The request could not be completed. Check your connection and try again.");
+      setMessageKind("error");
+    } finally {
+      setSubmitting(false);
     }
-
-    router.replace("/dashboard");
   }
 
   if (entrySession !== "unauthenticated") return <EntryStartup />;
@@ -143,7 +149,7 @@ export default function LoginPage() {
             <h2>{title}</h2>
           </div>
         </div>
-        <p className="compactCopy">Create an account and confirm your email to get started.</p>
+        <p className="compactCopy">Sign in or create an account to get started.</p>
         <p className="small muted compactCopy">
           Already have an account? Sign in below. If you cannot log in, use Forgot password.
         </p>
@@ -184,11 +190,11 @@ export default function LoginPage() {
             {submitting ? "Working..." : submitLabel}
           </button>
           {isSignIn ? (
-            <button type="button" className="secondary" onClick={() => setModeAndClear("signUp")}>
+            <button type="button" disabled={submitting} className="secondary" onClick={() => setModeAndClear("signUp")}>
               Create account instead
             </button>
           ) : (
-            <button type="button" className="secondary" onClick={() => setModeAndClear("signIn")}>
+            <button type="button" disabled={submitting} className="secondary" onClick={() => setModeAndClear("signIn")}>
               Login instead
             </button>
           )}
@@ -196,7 +202,7 @@ export default function LoginPage() {
 
         {isSignIn && (
           <div className="btns compactAuthActions">
-            <button type="button" className="secondary smallButton" onClick={() => setModeAndClear("forgotPassword")}>
+            <button type="button" className="secondary smallButton" disabled={submitting} onClick={() => setModeAndClear("forgotPassword")}>
               Forgot password?
             </button>
           </div>
