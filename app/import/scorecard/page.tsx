@@ -29,6 +29,7 @@ export default function ImportScorecardPage() {
   const [working, setWorking] = useState<"analyzing" | "saving" | null>(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState("");
   const operation = useRef(0);
+  const reviewedDrafts = useRef(new Map<string, ScorecardCell[]>());
   const controller = useRef<AbortController | null>(null);
   const saving = useRef(false);
   useEffect(() => () => { operation.current += 1; controller.current?.abort(); }, []);
@@ -43,7 +44,7 @@ export default function ImportScorecardPage() {
     setError("");
     const selected = event.target.files?.[0] || null;
     if (selected) {
-      operation.current += 1; controller.current?.abort(); setWorking(null);
+      operation.current += 1; controller.current?.abort(); reviewedDrafts.current.clear(); setWorking(null);
       setFile(selected); setAnalysis(null); setGrid([]); setSelectedCandidateId(""); setStatus("");
     }
     event.target.value = "";
@@ -54,7 +55,7 @@ export default function ImportScorecardPage() {
     controller.current?.abort();
     const abort = new AbortController(); controller.current = abort;
     setWorking("analyzing"); setStatus("Analyzing scorecard..."); setError("");
-    setAnalysis(null); setGrid([]); setSelectedCandidateId("");
+    setAnalysis(null); setGrid([]); setSelectedCandidateId(""); reviewedDrafts.current.clear();
     try {
       const { data: auth } = await supabase.auth.getSession();
       const form = new FormData();
@@ -131,7 +132,7 @@ export default function ImportScorecardPage() {
       <button className="button" type="button" disabled={!file || working !== null} onClick={analyze}>Analyze</button>
       {status && <p className="notice small">{status}</p>}{error && <div className="error">{error}</div>}
     </div>
-    {analysis && analysis.shooterRows.length > 1 && <div className="card"><label>Choose your shooter row<select value={selectedCandidateId} disabled={working !== null} onChange={(event) => { const id = event.target.value; setSelectedCandidateId(id); setGrid(analysis.shooterRows.find((row) => row.candidateId === id)?.grid || []); setError(""); }}><option value="">Select a shooter before reviewing</option>{analysis.shooterRows.map((row, index) => <option key={row.candidateId} value={row.candidateId}>{row.displayName || `Shooter row ${index + 1}`}</option>)}</select></label></div>}
+    {analysis && analysis.shooterRows.length > 1 && <div className="card"><label>Choose your shooter row<select value={selectedCandidateId} disabled={working !== null} onChange={(event) => { const id = event.target.value; if (selectedCandidateId) reviewedDrafts.current.set(selectedCandidateId, grid); setSelectedCandidateId(id); setGrid(reviewedDrafts.current.get(id) ?? analysis.shooterRows.find((row) => row.candidateId === id)?.grid ?? []); setError(""); }}><option value="">Select a shooter before reviewing</option>{analysis.shooterRows.map((row, index) => <option key={row.candidateId} value={row.candidateId}>{row.displayName || `Shooter row ${index + 1}`}</option>)}</select></label></div>}
     {grid.length > 0 && <div className="card">
       <h3>Detected scorecard</h3>{!review.ok && <p className="notice">{review.error}</p>}<p className="small muted">{postCount} posts · {summary.totalTargets} targets. Review setup and scores before saving.</p>
       <label className="small">Posts<input disabled={working === "saving"} type="number" min={1} max={100} value={postCount} onChange={(event) => editPostCount(Number(event.target.value))} /></label>
