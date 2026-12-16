@@ -55,7 +55,7 @@ function yearForSession(session: CompetitionActivitySession) {
 }
 
 function targetCountValue(session: CompetitionActivitySession) {
-  return typeof session.total_targets === "number" && Number.isFinite(session.total_targets) && session.total_targets >= 0
+  return typeof session.total_targets === "number" && Number.isSafeInteger(session.total_targets) && session.total_targets > 0
     ? session.total_targets
     : null;
 }

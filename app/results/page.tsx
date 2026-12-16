@@ -1,9 +1,12 @@
 "use client";
 
+import { resultScore } from "@/lib/results/metrics";
+import { resultImportProvider, originalResultUrl } from "@/lib/results/source";
+import { readOwnSessionHistory } from "@/lib/results/readHistory";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { countMissesBySession, scoreFromMisses } from "@/lib/misses/scoring";
+import { countMissesBySession } from "@/lib/misses/scoring";
 import { supabase } from "@/lib/supabase/client";
 import { isQuickScoreNotes, parseQuickScoreMetadata } from "@/lib/quick-score/metadata";
 import { deleteSessionWithEvidenceCleanup } from "@/lib/sessionDeletion";
@@ -25,6 +28,11 @@ type SessionRow = {
   competition_date: string | null;
   leirdue_result_url: string | null;
   own_score: number | null;
+  calculated_score?: number | null;
+  result_source_provider?: string | null;
+  result_source_url?: string | null;
+  import_metadata?: Record<string,unknown> | null;
+  import_log?: string | null;
   winning_score: number | null;
   shooting_ground: string | null;
   notes: string | null;
@@ -33,7 +41,7 @@ type SessionRow = {
 type MissRow = { session_id: string; missed_target: string | null };
 type CourseRow = { session_id: string };
 
-type ResultSource = "Quick score" | "Quick result" | "Detailed log" | "Leirdue.net import" | "Manual";
+type ResultSource = "Quick score" | "Quick result" | "Detailed log" | "Leirdue.net import" | "ClayArena import" | "Manual";
 
 const filters: Array<{ value: ResultFilter; label: string }> = [
   { value: "all", label: "All" },
@@ -60,29 +68,25 @@ function sortableDate(session: SessionRow) {
 }
 
 function isImported(session: SessionRow) {
-  return Boolean(session.leirdue_result_url || session.notes?.toLowerCase().includes("source: leirdue_net") || session.notes?.toLowerCase().includes("leirdue import"));
+  return resultImportProvider(session) !== null;
 }
 
 function importDetail(session: SessionRow, key: string) {
   const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = session.notes?.match(new RegExp(`(?:^|\\. )${escapedKey}:\\s*([\\s\\S]*?)(?=\\. [a-z_]+:|$)`, "i"));
+  const match = (session.import_log || session.notes)?.match(new RegExp(`(?:^|\\. )${escapedKey}:\\s*([\\s\\S]*?)(?=\\. [a-z_]+:|$)`, "i"));
   return match?.[1]?.trim() || null;
 }
 
 function importedAt(session: SessionRow) {
-  return importDetail(session, "imported_at");
+  return typeof session.import_metadata?.importedAt === "string" ? session.import_metadata.importedAt : importDetail(session, "imported_at");
 }
 
 function hasScore(session: SessionRow) {
-  return isUsableNumber(session.own_score) || Boolean(parseQuickScoreMetadata(session.notes));
+  return resultScore(session) !== null;
 }
 
 function scoreUsed(session: SessionRow, missCounts: Record<string, number>) {
-  const quickScore = parseQuickScoreMetadata(session.notes);
-  if (isUsableNumber(session.own_score)) return session.own_score;
-  if (quickScore) return quickScore.totalHits;
-  if (isUsableNumber(session.total_targets) && (missCounts[session.id] || 0) > 0) return scoreFromMisses(session.total_targets, missCounts[session.id] || 0);
-  return null;
+  return resultScore(session);
 }
 
 function isDetailedLog(session: SessionRow, missCounts: Record<string, number>, courseCounts: Record<string, number>) {
@@ -94,7 +98,7 @@ function isDraftOrIncomplete(session: SessionRow, missCounts: Record<string, num
 }
 
 function resultSource(session: SessionRow, missCounts: Record<string, number>, courseCounts: Record<string, number>): ResultSource {
-  if (isImported(session)) return "Leirdue.net import";
+  if (isImported(session)) return resultImportProvider(session) === "clayarena" ? "ClayArena import" : "Leirdue.net import";
   if (isQuickScoreNotes(session.notes)) return "Quick score";
   if (isDetailedLog(session, missCounts, courseCounts)) return "Detailed log";
   if (isUsableNumber(session.own_score) && isUsableNumber(session.winning_score)) return "Quick result";
@@ -109,8 +113,8 @@ function isCompetitionResult(session: SessionRow) {
 
 function productStatus(session: SessionRow, missCounts: Record<string, number>, courseCounts: Record<string, number>) {
   if (isImported(session)) return "Imported";
-  if (hasScore(session) || (isUsableNumber(session.total_targets) && (missCounts[session.id] || 0) > 0)) return "Result recorded";
-  if (isDetailedLog(session, missCounts, courseCounts)) return "Setup incomplete";
+  if (hasScore(session)) return "Result recorded";
+  if (!session.competition_date || !session.discipline || !session.total_targets) return "Setup incomplete";
   return "Needs result";
 }
 
@@ -118,15 +122,15 @@ function statusBadges(session: SessionRow, missCounts: Record<string, number>, c
   const badges: string[] = [];
   if (isImported(session)) badges.push("Imported");
   if (isDraftOrIncomplete(session, missCounts, courseCounts)) badges.push("Draft", "Incomplete");
-  if (!hasScore(session) && !(isUsableNumber(session.total_targets) && (missCounts[session.id] || 0) > 0)) badges.push("No score");
-  if (!isImported(session) && resultSource(session, missCounts, courseCounts) === "Manual") badges.push("Test/manual");
+  if (!hasScore(session)) badges.push("No score");
+  if (!isImported(session) && resultSource(session, missCounts, courseCounts) === "Manual") badges.push("Manual entry");
   return Array.from(new Set(badges));
 }
 
 function resultMatchesFilter(session: SessionRow, filter: ResultFilter, missCounts: Record<string, number>, courseCounts: Record<string, number>) {
   const source = resultSource(session, missCounts, courseCounts);
   if (filter === "all") return true;
-  if (filter === "competition") return session.session_type === "Competition" && !isImported(session);
+  if (filter === "competition") return session.session_type === "Competition";
   if (filter === "imported") return isImported(session);
   if (filter === "manual") return source === "Manual" || source === "Quick result" || source === "Quick score";
   if (filter === "draft") return isDraftOrIncomplete(session, missCounts, courseCounts);
@@ -141,6 +145,7 @@ export default function ResultsPage() {
   const [filter, setFilter] = useState<ResultFilter>("all");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const [historyLoadError, setHistoryLoadError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [claimResults, setClaimResults] = useState<CompetitionResultClaim[]>([]);
 
@@ -150,34 +155,25 @@ export default function ResultsPage() {
 
   async function load() {
     setLoading(true);
-    setErr("");
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) {
-      router.push("/login");
-      return;
-    }
-
-    const [{ data: sessionData, error: sessionError }, { data: misses }, { data: courses }, { data: claims, error: claimError }] = await Promise.all([
-      supabase.from("sessions").select("id,name,discipline,session_type,shooting_format,course_count,total_targets,created_at,competition_date,leirdue_result_url,own_score,winning_score,shooting_ground,notes").order("created_at", { ascending: false }).returns<SessionRow[]>(),
-      supabase.from("misses").select("session_id,missed_target").returns<MissRow[]>(),
-      supabase.from("session_courses").select("session_id").returns<CourseRow[]>(),
-      supabase.rpc("get_my_competition_score_sheet_results"),
-    ]);
-
-    if (sessionError) {
-      setErr(sessionError.message);
-      setLoading(false);
-      return;
-    }
-
-    setMissCounts(countMissesBySession(misses || []));
-    setCourseCounts((courses || []).reduce<Record<string, number>>((acc, course) => {
-      acc[course.session_id] = (acc[course.session_id] || 0) + 1;
-      return acc;
-    }, {}));
-    setSessions((sessionData || []).filter(isCompetitionResult));
-    if (!claimError) setClaimResults((claims || []) as CompetitionResultClaim[]);
-    setLoading(false);
+    setErr(""); setHistoryLoadError(false);
+    try {
+      const { data: u, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!u.user) { router.push("/login"); return; }
+      const [history, claimsResult] = await Promise.all([
+        readOwnSessionHistory<SessionRow,MissRow,CourseRow>(supabase,u.user.id,{ courses: true }),
+        supabase.rpc("get_my_competition_score_sheet_results"),
+      ]);
+      if (claimsResult.error) throw claimsResult.error;
+      setMissCounts(countMissesBySession(history.misses));
+      setCourseCounts(history.courses.reduce<Record<string,number>>((acc,course) => { acc[course.session_id] = (acc[course.session_id] || 0) + 1; return acc; },{}));
+      setSessions(history.sessions.filter(isCompetitionResult));
+      setClaimResults((claimsResult.data || []) as CompetitionResultClaim[]);
+    } catch {
+      setHistoryLoadError(true);
+      setErr("Result history could not be loaded completely. Retry to see your saved results.");
+      setSessions([]); setMissCounts({}); setCourseCounts({}); setClaimResults([]);
+    } finally { setLoading(false); }
   }
 
   async function deleteResult(session: SessionRow) {
@@ -245,10 +241,10 @@ export default function ResultsPage() {
           ))}
         </div>
 
-        {err && <div className="error">{err}</div>}
+        {err && <div className="error" role="alert">{err} <button className="button secondary smallButton" disabled={loading} onClick={load}>Retry</button></div>}
         {loading ? (
           <p>Loading...</p>
-        ) : visibleResults.length === 0 ? (
+        ) : historyLoadError ? null : visibleResults.length === 0 ? (
           <div className="emptyState compactEmptyState">
             <p>
               {sessions.length === 0
@@ -267,6 +263,7 @@ export default function ResultsPage() {
               const score = scoreUsed(session, missCounts);
               const badges = statusBadges(session, missCounts, courseCounts);
               const importedAtValue = importedAt(session);
+              const sourceUrl = originalResultUrl(session);
               return (
                 <div className="statListItem trainingScoreSheetArchiveItem" key={session.id}>
                   <div>
@@ -290,11 +287,11 @@ export default function ResultsPage() {
                       {parseQuickScoreMetadata(session.notes) && (
                         <div className="small muted">Order {parseQuickScoreMetadata(session.notes)?.courseOrder.join(" → ")} · Misses {parseQuickScoreMetadata(session.notes)?.totalMisses}</div>
                       )}
-                      {source === "Leirdue.net import" && importedAtValue && <div className="small muted">Imported {formatDateTime(importedAtValue)}</div>}
+                      {isImported(session) && importedAtValue && <div className="small muted">Imported {formatDateTime(importedAtValue)}</div>}
                       {badges.length > 0 && <div className="sheetStatusBadges">{badges.map((badge) => <span className="badge" key={badge}>{badge}</span>)}</div>}
                       <div className="btns archiveActions">
                         <Link className="button secondary smallButton" href={`/sessions/${session.id}/edit`}>Edit</Link>
-                        {session.leirdue_result_url && <a className="button secondary smallButton" href={session.leirdue_result_url} target="_blank" rel="noreferrer">Open Leirdue.net</a>}
+                        {sourceUrl && <a className="button secondary smallButton" href={sourceUrl} target="_blank" rel="noreferrer">Open original results</a>}
                         <button className="button danger smallButton" type="button" disabled={deletingId === session.id} onClick={() => deleteResult(session)}>
                           {deletingId === session.id ? "Deleting..." : "Delete"}
                         </button>

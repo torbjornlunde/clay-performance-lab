@@ -1,5 +1,6 @@
 "use client";
 
+import { readOwnSessionHistory, readOwnPracticeHistory } from "@/lib/results/readHistory";
 import { isStatisticalSession } from "@/lib/results/provenance";
 import { readTrainingSheetVolume } from "@/lib/scoreSheets/readTrainingVolume";
 import { type RecordedVolume, type SheetVolumeCoverage } from "@/lib/scoreSheets/trainingVolume";
@@ -482,6 +483,7 @@ export default function StatsPage() {
   const [savingGroundSessionId, setSavingGroundSessionId] = useState<string | null>(null);
   const [groundMessage, setGroundMessage] = useState<string | null>(null);
   const [groundError, setGroundError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [trainingLoadError, setTrainingLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [selectedDiscipline, setSelectedDiscipline] = useState(() => searchParams.get("discipline") || "");
@@ -508,60 +510,45 @@ export default function StatsPage() {
   }, [router, selectedDiscipline, selectedPeriod, selectedType]);
 
   async function load() {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) {
-      router.push("/login");
-      return;
-    }
-
-    const todayValue = isoDateValue(new Date());
-    const [sessionsResult, missesResult, performanceTrainingResult, volumeTrainingResult, sheetVolumeResult, groundsResult] = await Promise.all([
-      supabase.from("sessions").select("*,user_shooting_grounds(display_name)").order("created_at", { ascending: false }).returns<SessionRow[]>(),
-      supabase.from("misses").select("session_id,missed_target").returns<MissRow[]>(),
-      supabase
-        .from("training_logs")
-        .select("id,date,discipline,targets_fired,hits,source_type")
-        .eq("source_type", "simple_training")
-        .is("upgraded_session_id", null)
-        .not("hits", "is", null)
-        .gt("targets_fired", 0)
-        .lte("date", todayValue)
-        .order("date", { ascending: true })
-        .returns<PerformanceTrainingLog[]>(),
-      supabase
-        .from("training_logs")
-        .select("date,discipline,targets_fired,hits")
-        .eq("source_type", "simple_training")
-        .is("upgraded_session_id", null)
-        .lte("date", todayValue)
-        .order("date", { ascending: true })
-        .returns<SimpleTrainingLog[]>(),
-      readTrainingSheetVolume(supabase,u.user.id,todayValue).then(data => ({ data, error: null })).catch(error => ({ data: null, error })),
-      supabase.from("user_shooting_grounds").select("id,display_name,normalized_display_name,country_code,municipality").order("display_name").returns<UserShootingGround[]>(),
-    ]);
-
-    const counts = countMissesBySession(missesResult.data || []);
-
-    setSessions((sessionsResult.data || []).filter(isStatisticalSession));
-    setGrounds(groundsResult.data || []);
-    setMissCounts(counts);
-    if (groundsResult.error) setGroundError("Personal shooting grounds could not be loaded right now.");
-    if (performanceTrainingResult.error || volumeTrainingResult.error || sheetVolumeResult.error) {
-      setTrainingLoadError("Training history could not be loaded right now.");
-      setPerformanceTrainingLogs([]);
-      setVolumeLogs([]);
-      setSheetVolumeCoverage([]);
-    } else {
-      setTrainingLoadError("");
-      setSheetVolumeCoverage(sheetVolumeResult.data?.coverage || []);
-      setPerformanceTrainingLogs(performanceTrainingResult.data || []);
-      setVolumeLogs([
-        ...(volumeTrainingResult.data || []).map(simpleLogToVolumeLog).filter((log): log is TrainingVolumeLog => log !== null),
-        ...(sessionsResult.data || []).map((session) => trainingSessionToVolumeLog(session)).filter((log): log is TrainingVolumeLog => Boolean(log)),
-        ...(sheetVolumeResult.data?.logs || []),
+    setLoading(true); setLoadError("");
+    try {
+      const { data: u, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!u.user) { router.push("/login"); return; }
+      const todayValue = isoDateValue(new Date());
+      const [history,practiceLogs,sheetVolumeResult,groundsResult] = await Promise.all([
+        readOwnSessionHistory<SessionRow,MissRow>(supabase,u.user.id,{ sessionSelect: "*,user_shooting_grounds(display_name)" }),
+        readOwnPracticeHistory<SimpleTrainingLog>(supabase,u.user.id),
+        readTrainingSheetVolume(supabase,u.user.id,todayValue).then(data => ({ data, error: null })).catch(error => ({ data: null, error })),
+        supabase.from("user_shooting_grounds").select("id,display_name,normalized_display_name,country_code,municipality").order("display_name").returns<UserShootingGround[]>(),
       ]);
-    }
-    setLoading(false);
+      const sessionsResult = { data: history.sessions }, missesResult = { data: history.misses };
+      const volumeTrainingResult = { data: practiceLogs.filter(log => log.date <= todayValue) };
+      const counts = countMissesBySession(missesResult.data || []);
+
+      setSessions((sessionsResult.data || []).filter(isStatisticalSession));
+      setGrounds(groundsResult.data || []);
+      setMissCounts(counts);
+      if (groundsResult.error) setGroundError("Personal shooting grounds could not be loaded right now.");
+      if (sheetVolumeResult.error) {
+        setTrainingLoadError("Training history could not be loaded right now.");
+        setPerformanceTrainingLogs([]);
+        setVolumeLogs([]);
+        setSheetVolumeCoverage([]);
+      } else {
+        setTrainingLoadError("");
+        setSheetVolumeCoverage(sheetVolumeResult.data?.coverage || []);
+        setPerformanceTrainingLogs(volumeTrainingResult.data.filter(log => log.hits !== null && simpleLogToVolumeLog(log) !== null));
+        setVolumeLogs([
+          ...(volumeTrainingResult.data || []).map(simpleLogToVolumeLog).filter((log): log is TrainingVolumeLog => log !== null),
+          ...(sessionsResult.data || []).map((session) => trainingSessionToVolumeLog(session)).filter((log): log is TrainingVolumeLog => Boolean(log)),
+          ...(sheetVolumeResult.data?.logs || []),
+        ]);
+      }
+    } catch {
+      setLoadError("Performance history could not be loaded completely. Retry to see reliable totals.");
+      setSessions([]); setMissCounts({}); setPerformanceTrainingLogs([]); setVolumeLogs([]); setSheetVolumeCoverage([]);
+    } finally { setLoading(false); }
   }
 
 
@@ -758,6 +745,8 @@ export default function StatsPage() {
   }
 
 
+
+  if (loadError) return <main className="performancePage"><h1>Performance</h1><div className="error" role="alert">{loadError}</div><button className="button secondary" disabled={loading} onClick={load}>Retry</button></main>;
 
   return (
     <main className="performancePage">

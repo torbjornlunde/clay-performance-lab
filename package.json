@@ -78,7 +78,9 @@
     "test:auth-flows": "node scripts/run-auth-flow-tests.cjs",
     "test:scorecard-review-flow": "node scripts/run-scorecard-review-flow-tests.cjs",
     "test:training-export": "node scripts/run-training-export-tests.cjs",
-    "test:training-volume": "node scripts/run-training-volume-tests.cjs"
+    "test:training-volume": "node scripts/run-training-volume-tests.cjs",
+    "test:result-history": "node scripts/run-result-history-tests.cjs",
+    "test:dashboard-trend": "node scripts/run-dashboard-trend-tests.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",

@@ -8,6 +8,7 @@ const form = readFileSync('app/simple-training-logs/SimpleTrainingLogForm.tsx', 
 const editPage = readFileSync('app/simple-training-logs/[id]/edit/page.tsx', 'utf8');
 const statsPage = readFileSync('app/stats/page.tsx', 'utf8');
 const dashboardPage = readFileSync('app/dashboard/page.tsx', 'utf8');
+const historyReader = readFileSync('lib/results/readHistory.ts', 'utf8');
 
 assert.match(initialMigration, /add column if not exists upgraded_session_id uuid references public\.sessions\(id\)/, 'training_logs stores an upgrade link to the detailed session');
 assert.match(migrations, /for update;/, 'conversion locks the source row for idempotent retries');
@@ -32,8 +33,9 @@ assert.match(form, /Save changes/, 'normal simple-log editing remains available'
 assert.doesNotMatch(form, /ShotKam|video/i, 'upgrade card only lists currently supported detailed Training data');
 assert.match(editPage, /upgraded_session_id[\s\S]*router\.replace\(`\/sessions\/\$\{data\.upgraded_session_id\}`\)/, 'old simple edit route redirects upgraded logs to the detailed session');
 
-assert.match(statsPage, /\.eq\("source_type", "simple_training"\)\s+\.is\("upgraded_session_id", null\)/, 'Performance queries exclude upgraded simple logs');
-assert.match(dashboardPage, /\.eq\("source_type", "simple_training"\)\s+\.is\("upgraded_session_id", null\)/, 'Dashboard simple-log list excludes upgraded simple logs');
+assert.match(statsPage, /readOwnPracticeHistory/, 'Performance uses the owner-scoped practice reader');
+assert.match(historyReader, /\.eq\("source_type", "simple_training"\)\s+\.is\("upgraded_session_id", null\)/, 'Shared history reader excludes upgraded simple logs');
+assert.match(dashboardPage, /readOwnPracticeHistory/, 'Dashboard uses the same reader excluding upgraded simple logs');
 assert.match(statsPage, /const score = resultScore\(session\)/, 'Training uses the validated recorded score; partial miss evidence does not establish a final score');
 assert.match(statsPage, /hits: isUsableNumber\(score\) \? score : null/, 'Training volume keeps hits unknown when score is unknown');
 assert.match(statsPage, /return isUsableNumber\(score\) \? \{ id: session\.id[\s\S]*dataType: "training"/, 'Training Performance rows require a known score');
