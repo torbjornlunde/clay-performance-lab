@@ -122,3 +122,9 @@ Actual ClayArena World Championship fetch/read and duplicate pause passed with 1
 #356 deployed READY at `cd7a85a9d5fc15fe423a16d3eba5cad8ba98932f` with 69 passing test/safety commands, typecheck and production build. Its subsequent real-browser recheck was interrupted during upload and is not recorded as passing.
 
 A later P1 review reproduced corrections being discarded by multi-shooter row switching. The per-candidate draft follow-up preserves edited grids and unknowns without carrying them to another photo; see `docs/scorecard-row-drafts.md`. This is a release-blocking finding until its regression and deployment are verified. Separate atomic/idempotent generic Training import work remains required for uncertain network commit/retry outcomes.
+
+## Scorecard row correction and transaction follow-up
+
+#357 deployed READY at `51078c4cf71d42f10299dac9903027480029a323` after actual selector/control regressions, focused scorecard tests, theme checks, typecheck and production build passed. #356 P1 thread `PRRT_kwDOSrG5Rc7E4OuN` is resolved against that deployment; no #357 finding was present at inspection.
+
+Generic Training photo saves are being moved to one approved-owner transaction with private owner-scoped replay receipts. Applied `20261216185336_atomic_training_scorecard_import.sql`; the real-role rollback fixture passed. See `docs/atomic-training-scorecard-import.md`. Final application checks/deployment remain required before this is recorded as shipped. No old imports or real shooting records were repaired from guesses.

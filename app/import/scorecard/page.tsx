@@ -28,6 +28,8 @@ export default function ImportScorecardPage() {
   const [status, setStatus] = useState("");
   const [working, setWorking] = useState<"analyzing" | "saving" | null>(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState("");
+  const [imageFingerprint, setImageFingerprint] = useState("");
+  const [existingSheetId, setExistingSheetId] = useState<string | null>(null);
   const operation = useRef(0);
   const reviewedDrafts = useRef(new Map<string, ScorecardCell[]>());
   const controller = useRef<AbortController | null>(null);
@@ -45,7 +47,7 @@ export default function ImportScorecardPage() {
     const selected = event.target.files?.[0] || null;
     if (selected) {
       operation.current += 1; controller.current?.abort(); reviewedDrafts.current.clear(); setWorking(null);
-      setFile(selected); setAnalysis(null); setGrid([]); setSelectedCandidateId(""); setStatus("");
+      setFile(selected); setImageFingerprint(""); setExistingSheetId(null); setAnalysis(null); setGrid([]); setSelectedCandidateId(""); setStatus("");
     }
     event.target.value = "";
   }
@@ -55,11 +57,12 @@ export default function ImportScorecardPage() {
     controller.current?.abort();
     const abort = new AbortController(); controller.current = abort;
     setWorking("analyzing"); setStatus("Analyzing scorecard..."); setError("");
-    setAnalysis(null); setGrid([]); setSelectedCandidateId(""); reviewedDrafts.current.clear();
+    setAnalysis(null); setGrid([]); setSelectedCandidateId(""); setImageFingerprint(""); setExistingSheetId(null); reviewedDrafts.current.clear();
     try {
       const { data: auth } = await supabase.auth.getSession();
       const form = new FormData();
-      form.set("image", file); form.set("imageFingerprint", await fingerprint(file)); form.set("totalTargets", totalTargets);
+      const sourceFingerprint = await fingerprint(file);
+      form.set("image", file); form.set("imageFingerprint", sourceFingerprint); form.set("totalTargets", totalTargets);
       if (generation !== operation.current) return;
       const response = await fetch("/api/scorecard/analyze", { method: "POST", signal: abort.signal, headers: auth.session?.access_token ? { Authorization: `Bearer ${auth.session.access_token}` } : {}, body: form });
       const json = await response.json();
@@ -67,7 +70,7 @@ export default function ImportScorecardPage() {
       if (!response.ok) throw new Error(json.error?.message || "Analysis failed.");
       if (!Array.isArray(json.result?.shooterRows) || !json.result.shooterRows.length) throw new Error("No shooter row could be read safely. Try another photo.");
       const only = json.result.shooterRows.length === 1 ? json.result.shooterRows[0] : null;
-      setAnalysis(json.result); setSelectedCandidateId(only?.candidateId || ""); setGrid(only?.grid || []);
+      setImageFingerprint(sourceFingerprint); setAnalysis(json.result); setSelectedCandidateId(only?.candidateId || ""); setGrid(only?.grid || []);
       setStatus("Review the detected scorecard before saving.");
     } catch (cause) {
       if (generation === operation.current) { setError(cause instanceof Error ? cause.message : "Analysis could not be completed. Check your connection and try again."); setStatus(""); }
@@ -103,9 +106,9 @@ export default function ImportScorecardPage() {
     saving.current = true; setWorking("saving"); setStatus("Saving Training Score Sheet..."); setError("");
     try {
       const { data: auth } = await supabase.auth.getSession();
-      const response = await fetch("/api/scorecard/training/apply", { method: "POST", headers: { "Content-Type": "application/json", ...(auth.session?.access_token ? { Authorization: `Bearer ${auth.session.access_token}` } : {}) }, body: JSON.stringify({ sessionType, discipline, totalTargets, shootingGround, shooterName, date, analysis, grid, selectedShooterCandidateId: selectedCandidateId }) });
+      const response = await fetch("/api/scorecard/training/apply", { method: "POST", headers: { "Content-Type": "application/json", ...(auth.session?.access_token ? { Authorization: `Bearer ${auth.session.access_token}` } : {}) }, body: JSON.stringify({ sessionType, discipline, totalTargets, shootingGround, shooterName, date, analysis, grid, imageFingerprint, selectedShooterCandidateId: selectedCandidateId }) });
       const json = await response.json();
-      if (!response.ok) throw new Error(json.error?.message || "Save failed.");
+      if (!response.ok) { if (json.scoreSheetId) setExistingSheetId(json.scoreSheetId); throw new Error(json.error?.message || "Save failed."); }
       router.push(`/training-score-sheets/${json.scoreSheetId}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Save could not be completed. Check your history before retrying."); setStatus("");
@@ -130,9 +133,9 @@ export default function ImportScorecardPage() {
       <input disabled={working === "saving"} ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={choose} /><input disabled={working === "saving"} ref={library} hidden type="file" accept="image/*" onChange={choose} />
       {file && <p className="small muted">Selected: {file.name}</p>}
       <button className="button" type="button" disabled={!file || working !== null} onClick={analyze}>Analyze</button>
-      {status && <p className="notice small">{status}</p>}{error && <div className="error">{error}</div>}
+      {status && <p className="notice small">{status}</p>}{error && <div className="error">{error}</div>}{existingSheetId && <a className="button secondary" href={`/training-score-sheets/${existingSheetId}`}>Open existing score sheet</a>}
     </div>
-    {analysis && analysis.shooterRows.length > 1 && <div className="card"><label>Choose your shooter row<select value={selectedCandidateId} disabled={working !== null} onChange={(event) => { const id = event.target.value; if (selectedCandidateId) reviewedDrafts.current.set(selectedCandidateId, grid); setSelectedCandidateId(id); setGrid(reviewedDrafts.current.get(id) ?? analysis.shooterRows.find((row) => row.candidateId === id)?.grid ?? []); setError(""); }}><option value="">Select a shooter before reviewing</option>{analysis.shooterRows.map((row, index) => <option key={row.candidateId} value={row.candidateId}>{row.displayName || `Shooter row ${index + 1}`}</option>)}</select></label></div>}
+    {analysis && analysis.shooterRows.length > 1 && <div className="card"><label>Choose your shooter row<select value={selectedCandidateId} disabled={working !== null} onChange={(event) => { const id = event.target.value; if (selectedCandidateId) reviewedDrafts.current.set(selectedCandidateId, grid); setSelectedCandidateId(id); setExistingSheetId(null); setGrid(reviewedDrafts.current.get(id) ?? analysis.shooterRows.find((row) => row.candidateId === id)?.grid ?? []); setError(""); }}><option value="">Select a shooter before reviewing</option>{analysis.shooterRows.map((row, index) => <option key={row.candidateId} value={row.candidateId}>{row.displayName || `Shooter row ${index + 1}`}</option>)}</select></label></div>}
     {grid.length > 0 && <div className="card">
       <h3>Detected scorecard</h3>{!review.ok && <p className="notice">{review.error}</p>}<p className="small muted">{postCount} posts · {summary.totalTargets} targets. Review setup and scores before saving.</p>
       <label className="small">Posts<input disabled={working === "saving"} type="number" min={1} max={100} value={postCount} onChange={(event) => editPostCount(Number(event.target.value))} /></label>
