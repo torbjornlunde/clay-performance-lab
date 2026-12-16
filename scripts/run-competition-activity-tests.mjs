@@ -55,3 +55,9 @@ assert.deepEqual(empty.years, [], 'empty history has no selectable history years
 
 rmSync('.competition-activity-test-build', { recursive: true, force: true });
 console.log('competition activity tests passed');
+
+const invalidVolumes = [0, -1, 25.5, NaN, Infinity, null].map((total_targets,index) => ({ id: `invalid-volume-${index}`, session_type: 'Competition', total_targets, created_at: '2026-01-01T00:00:00Z' }));
+const invalidSummary = buildCompetitionActivitySummary(invalidVolumes,2026);
+assert.equal(invalidSummary.allTimeCompetitionCount,6);
+assert.equal(invalidSummary.allTimeCompetitionTargetCount,0);
+assert.equal(invalidSummary.hasUnknownAllTimeTargets,true,'non-positive, fractional and invalid target lengths remain unknown');

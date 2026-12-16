@@ -1,7 +1,9 @@
 "use client";
 
+import { readAllRows } from "@/lib/data/readRows";
+import { readOwnSessionHistory, readOwnPracticeHistory } from "@/lib/results/readHistory";
 import { isStatisticalSession } from "@/lib/results/provenance";
-import { resultScore, winnerPercentage } from "@/lib/results/metrics";
+import { resultScore, winnerPercentage, hitPercentage } from "@/lib/results/metrics";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -290,8 +292,7 @@ function TrainingScoreSheetCard({ sheet }: { sheet: TrainingScoreSheetRow }) {
 }
 
 function simpleTrainingHitPercentage(log: SimpleTrainingLogRow) {
-  if (log.hits === null || log.targets_fired <= 0) return null;
-  return (log.hits / log.targets_fired) * 100;
+  return hitPercentage({ own_score: log.hits, total_targets: log.targets_fired });
 }
 
 function SimpleTrainingLogCard({ log }: { log: SimpleTrainingLogRow }) {
@@ -596,6 +597,7 @@ export default function DashboardPage() {
   const [simpleTrainingLogs, setSimpleTrainingLogs] = useState<SimpleTrainingLogRow[]>([]);
   const [missCounts, setMissCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showAllTraining, setShowAllTraining] = useState(false);
   useEffect(() => {
     load();
@@ -603,43 +605,24 @@ export default function DashboardPage() {
 
   async function load() {
     setLoading(true);
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) {
-      router.push("/login");
-      return;
-    }
-
-    const { data } = await supabase
-      .from("sessions")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .returns<Row[]>();
-    const { data: misses } = await supabase
-      .from("misses")
-      .select("session_id,missed_target")
-      .returns<MissRow[]>();
-    const { data: scoreSheets } = await supabase
-      .from("training_score_sheets")
-      .select("id,title,session_date,location,discipline,session_type,number_of_posts,targets_per_post,total_targets,created_at")
-      .in("session_type", ["training", "shared_training"])
-      .order("session_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .returns<TrainingScoreSheetRow[]>();
-    const { data: simpleLogs } = await supabase
-      .from("training_logs")
-      .select("id,date,targets_fired,hits,discipline,location,notes,source_type,created_at")
-      .eq("source_type", "simple_training")
-      .is("upgraded_session_id", null)
-      .order("date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .returns<SimpleTrainingLogRow[]>();
-    const counts = countMissesBySession(misses || []);
-
-    setSessions((data || []).filter(isStatisticalSession).slice().sort(sortNewestFirst));
-    setTrainingScoreSheets(scoreSheets || []);
-    setSimpleTrainingLogs(simpleLogs || []);
-    setMissCounts(counts);
-    setLoading(false);
+    setLoadError("");
+    try {
+      const { data: u, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!u.user) { router.push("/login"); return; }
+      const [history,scoreSheets,simpleLogs] = await Promise.all([
+        readOwnSessionHistory<Row,MissRow>(supabase,u.user.id),
+        readAllRows<TrainingScoreSheetRow>((from,to) => supabase.from("training_score_sheets").select("id,title,session_date,location,discipline,session_type,number_of_posts,targets_per_post,total_targets,created_at").in("session_type", ["training", "shared_training"]).order("id").range(from,to)),
+        readOwnPracticeHistory<SimpleTrainingLogRow>(supabase,u.user.id),
+      ]);
+      setSessions(history.sessions.filter(isStatisticalSession).slice().sort(sortNewestFirst));
+      setTrainingScoreSheets(scoreSheets);
+      setSimpleTrainingLogs(simpleLogs);
+      setMissCounts(countMissesBySession(history.misses));
+    } catch {
+      setLoadError("Your shooting history could not be loaded completely. Retry to see your saved data.");
+      setSessions([]); setTrainingScoreSheets([]); setSimpleTrainingLogs([]); setMissCounts({});
+    } finally { setLoading(false); }
   }
 
   const results = useMemo(() => sessions.filter(isResultSession).sort(sortNewestFirst), [sessions]);
@@ -669,6 +652,8 @@ export default function DashboardPage() {
     })),
   ].sort(sortTrainingHistoryItems), [simpleTrainingLogs, training, trainingScoreSheets]);
   const visibleTrainingHistoryItems = showAllTraining ? trainingHistoryItems : trainingHistoryItems.slice(0, 3);
+
+  if (loadError) return <main className="dashboardMain"><h1>Dashboard</h1><div className="error" role="alert">{loadError}</div><button className="button secondary" disabled={loading} onClick={load}>Retry</button></main>;
 
   return (
     <main className="dashboardMain">

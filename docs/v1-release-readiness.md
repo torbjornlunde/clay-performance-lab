@@ -146,3 +146,11 @@ Controlled ordinary QA API checks against production also passed first Leirdue i
 ## Personal recorded Training volume follow-up
 
 Audit found Performance counting planned scorecard programme targets as personal fired volume. The follow-up uses explicit participant attribution and recorded target/post evidence, identifies partial/blank/unattributed/invalid sheets and keeps all history available. See `docs/recorded-training-volume.md`. No automatic data repair or new schema is needed. Deployment and actual interaction still require verification; no v1 signoff.
+
+## Recorded Training volume deployed and checked
+
+#360 is merged at `b36e17046bbc4afc0a78984820f5feea3cb115dc`, with exact production READY deployment verified. All 71 final test/safety commands, typecheck and production build passed; remote review completed without findings. An ordinary live QA read excluded the unmatched synthetic participant instead of assuming that a sheet owner shot it. Actual owner-browser Training view showed 1,470 recorded targets / 16 records for this year, identifying 2 blank and 8 unmatched sheets. Switching to Compak Sporting produced 550 / 8, with scoped coverage. No stored results changed and these are recorded-volume measures, not asserted complete physical shooting totals.
+
+## Canonical archive / complete history follow-up
+
+Results archive still inferred scores from partial miss logs and omitted provenance/source fields in its read projection. It also excluded imported competitions under Competition and shared the default-page truncation risk with Dashboard/Performance. The follow-up uses canonical score definitions and a shared paged, owner-scoped history reader with explicit failure/retry UI. See `docs/canonical-history-read.md`. No data migration or source repair is involved; deployment and browser checks remain required before recording this gate as passed.
