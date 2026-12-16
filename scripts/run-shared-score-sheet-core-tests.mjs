@@ -94,7 +94,7 @@ assert.doesNotMatch(editor, /competitionScoring/);
 assert.match(editor, /isCompetition \? \["competition"\] : \["training", "shared_training"\]/);
 assert.match(editor, /sessionType !== "competition"/);
 const list = readFileSync('app/training-score-sheets/page.tsx', 'utf8'); assert.match(list, /\.in\("session_type", \["training", "shared_training"\]\)/);
-const stats = readFileSync('app/stats/page.tsx', 'utf8'); assert.match(stats, /\.in\("session_type", \["training", "shared_training"\]\)/);
+const stats = readFileSync('lib/scoreSheets/readTrainingVolume.ts', 'utf8'); assert.match(stats, /\.in\("session_type", \["training", "shared_training"\]\)/);
 const dashboard = readFileSync('app/dashboard/page.tsx', 'utf8'); assert.match(dashboard, /\.in\("session_type", \["training", "shared_training"\]\)/);
 const migration = readFileSync('supabase/migrations/20260807180000_shared_score_sheet_kind.sql', 'utf8'); assert.match(migration, /training.*shared_training.*competition/);
 const sql = readFileSync('supabase/tests/shared_score_sheet_kind.sql', 'utf8');

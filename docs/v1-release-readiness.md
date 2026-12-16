@@ -136,3 +136,13 @@ Four simultaneous actual HTTPS/RPC calls from the isolated ordinary QA account c
 #358 deployed READY at `00f5e2e9270ede9fa8975e36fad7ffdeaeed4c74`; all 69 final automated test/safety commands, typecheck and production build passed. Its P2 source-test finding is resolved. Actual production app endpoint verified original replay (200/same QA sheet), changed-review conflict (409/existing sheet), unknown-target rejection (400), and preservation of the QA user's later 40/50 correction. Owner history remains 65 Session records / 62 Competition / 3 detailed Training records. The applied SQL is `20261216185336_atomic_training_scorecard_import.sql`; no manual action remains.
 
 A live-data audit found 12 unconverted practice logs and 14 owned Training sheets omitted from the old six-sheet export. The expanded export preserves those separate records and their scores/target marks without changing the original Session regression definition. See `docs/training-export-coverage.md`. An ordinary live QA API read plus ExcelJS inspection verified the new 12-sheet structure; native Numbers and actual final production browser download remain pending.
+
+## December 16: final browser export and live import evidence
+
+The actual production `Export my data` download was opened with ExcelJS after #359: 12 worksheets, 66 retained Session rows (one Test/Demo excluded), summary 65 statistical Session records / 62 Competition / 3 detailed Training, mean winner-relative 90.284723%, 12 practice logs and 14 owned score sheets. Relations, additional target records and scope labels are present. This is an actual browser download, not only a helper-generated fixture. Native Numbers/Excel/Sheets applications remain unverified.
+
+Controlled ordinary QA API checks against production also passed first Leirdue import, exact source reimport after marking the saved record Test, preservation of a manual 71/75 correction and notes over the original parsed 72/75, and a mixed duplicate/new batch. Two clearly Test-marked QA Sessions were retained under the dedicated QA account; the real owner's history was not modified. Original parsed values remain in provenance. This verifies the deployed exact-identity fix beyond unit tests without inserting synthetic results into the owner's history.
+
+## Personal recorded Training volume follow-up
+
+Audit found Performance counting planned scorecard programme targets as personal fired volume. The follow-up uses explicit participant attribution and recorded target/post evidence, identifies partial/blank/unattributed/invalid sheets and keeps all history available. See `docs/recorded-training-volume.md`. No automatic data repair or new schema is needed. Deployment and actual interaction still require verification; no v1 signoff.

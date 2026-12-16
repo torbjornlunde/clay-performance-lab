@@ -77,7 +77,8 @@
     "test:cache-coverage": "node scripts/run-cache-coverage-tests.cjs",
     "test:auth-flows": "node scripts/run-auth-flow-tests.cjs",
     "test:scorecard-review-flow": "node scripts/run-scorecard-review-flow-tests.cjs",
-    "test:training-export": "node scripts/run-training-export-tests.cjs"
+    "test:training-export": "node scripts/run-training-export-tests.cjs",
+    "test:training-volume": "node scripts/run-training-volume-tests.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",

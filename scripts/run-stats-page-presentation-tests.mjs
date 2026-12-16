@@ -29,7 +29,8 @@ assert.match(source, /selectedType !== "training"[\s\S]*selectedType !== "compet
 assert.match(source, /<summary>By discipline<\/summary>/, 'Discipline breakdown is collapsed by default');
 assert.match(source, /<summary>Data coverage<\/summary>/, 'Data coverage deep dive is collapsed by default');
 assert.equal(source.includes('rowsForSummary = known.length >= 2 || known.length >= unknown.length ? known : scored'), false, 'Unknown shooting grounds cannot contaminate named-ground summaries');
-assert.match(source, /volumeScoreSheetsResult\.data \|\| \[\]\)\.map\(scoreSheetToVolumeLog\)/, 'Training Score Sheet target volume contributes to Training volume');
+assert.match(source, /readTrainingSheetVolume\(supabase,u.user.id,todayValue\)/, 'Training volume reads personal recorded outcomes rather than planned programme totals');
+assert.match(source, /sheetVolumeResult\.data\?\.logs/, 'Recorded score-sheet volume contributes to Training volume');
 assert.match(source, /trainingResultsWithHits: selectedType === "competition" \? null/, 'Data coverage hides Training-specific coverage in Competition-only view');
 assert.match(source, /scoredCompetitionResults: selectedType === "training" \? null/, 'Data coverage hides Competition-specific coverage in Training-only view');
 assert.match(source, /All-time Training sessions with known target volume/, 'Data coverage clearly labels broader all-time Training volume scope');
