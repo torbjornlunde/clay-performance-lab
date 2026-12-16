@@ -10,8 +10,8 @@ export type NormalizedImportedScorecard = Omit<ImportedScorecardStructure, "post
 
 const confidenceValues = new Set(["high", "medium", "low"]);
 function cleanConfidence(value: unknown): Confidence | null { return confidenceValues.has(String(value)) ? value as Confidence : null; }
-function positiveInt(value: unknown) { const n = Math.trunc(Number(value)); return Number.isFinite(n) && n > 0 ? n : null; }
-function boundedScore(value: unknown, max: number) { const n = Math.trunc(Number(value)); return Number.isFinite(n) && n >= 0 && n <= max ? n : null; }
+function positiveInt(value: unknown) { if (typeof value === "boolean") return null; const n = Number(value); return Number.isSafeInteger(n) && n > 0 ? n : null; }
+function boundedScore(value: unknown, max: number) { if (value === null || value === undefined || typeof value === "boolean" || typeof value === "string" && !value.trim()) return null; const n = Number(value); return Number.isSafeInteger(n) && n >= 0 && n <= max ? n : null; }
 function targetToCell(postNumber: number, target: ImportedScorecardTarget): ScorecardCell | null {
   const targetNumber = positiveInt(target.targetNumber);
   if (!targetNumber || target.cellState === "inactive") return null;
@@ -24,14 +24,14 @@ export function normalizeImportedPostStructure(input: ImportedScorecardStructure
   const posts = [...(Array.isArray(input.posts) ? input.posts : [])].sort((a, b) => (positiveInt(a.postNumber) || 0) - (positiveInt(b.postNumber) || 0)).map((post, idx) => {
     const postNumber = positiveInt(post.postNumber) || idx + 1;
     const activeCells = (post.targets || []).map((target) => targetToCell(postNumber, target)).filter((cell): cell is ScorecardCell => Boolean(cell)).sort((a, b) => a.targetNumber - b.targetNumber);
-    const expectedTargets = positiveInt(post.expectedTargets) || activeCells.length || Math.max(1, boundedScore(post.detectedScore, 500) || 1);
+    const expectedTargets = positiveInt(post.expectedTargets) || activeCells.length;
     const targets = activeCells.filter((cell) => cell.targetNumber <= expectedTargets);
     const detailedCount = targets.filter((cell) => cell.result === "hit" || cell.result === "miss").length;
     const detectedScore = boundedScore(post.detectedScore, expectedTargets);
     const completeDetailed = detailedCount === expectedTargets && targets.length === expectedTargets;
     const scoringMode: NormalizedImportedPost["scoringMode"] = completeDetailed ? "detailed" : detectedScore !== null ? "total_only" : detailedCount > 0 ? "partial" : "blank";
     const modeWarning = scoringMode === "total_only" && detailedCount > 0 ? [`Post ${postNumber} total detected, but exact target positions are incomplete.`] : [];
-    return { postNumber, expectedTargets, targets, detectedScore, confidence: cleanConfidence(post.confidence), scoringMode, warnings: [...(activeCells.length > expectedTargets ? [`Post ${postNumber} has interpreted cells beyond the expected target count; extra cells were kept out of scoring.`] : []), ...modeWarning] };
+    return { postNumber, expectedTargets, targets, detectedScore, confidence: cleanConfidence(post.confidence), scoringMode, warnings: [...(!expectedTargets ? [`Post ${postNumber} target count is unknown; a score cannot establish the programme length.`] : []), ...(activeCells.length > expectedTargets ? [`Post ${postNumber} has interpreted cells beyond the expected target count; extra cells were kept out of scoring.`] : []), ...modeWarning] };
   });
   const expectedTargetsByPost = posts.map((post) => post.expectedTargets);
   const totalTargets = calculateImportedExpectedTotal(posts);

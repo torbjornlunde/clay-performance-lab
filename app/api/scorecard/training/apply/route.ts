@@ -1,3 +1,4 @@
+import { validateReviewedTrainingGrid } from "@/lib/scorecards/trainingImportReview";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { normalizeImportedPostStructure, mapReviewedImportToTrainingScoreSheet, type ImportedCellState, type ImportedScorecardStructure, type ImportedScorecardTarget } from "@/lib/scorecards/importedScorecard";
@@ -24,20 +25,22 @@ export async function POST(request: Request) {
     if (userError || !userData.user) return json({ error: { category: "login_required", message: "Log in to save a Training Score Sheet." } }, 401);
     const body = await request.json();
     if (body.sessionType !== "Training") return json({ error: { category: "wrong_destination", message: "Choose Training to create a Training Score Sheet." } }, 400);
-    const grid = Array.isArray(body.grid) ? body.grid as ScorecardCell[] : [];
+    const review = validateReviewedTrainingGrid(body.grid, body.totalTargets);
+    if (!review.ok) return json({ error: { category: "incomplete_review", message: review.error } }, 400);
+    const grid = review.grid;
     const discipline = requiredString(body.discipline);
     const sessionDate = requiredString(body.date);
     if (!discipline) return json({ error: { category: "missing_discipline", message: "Select a discipline before creating the Training Score Sheet." } }, 400);
     if (!sessionDate) return json({ error: { category: "missing_date", message: "Choose a date before creating the Training Score Sheet." } }, 400);
     const analysis = body.analysis;
     const selected = body.selectedShooterCandidateId;
-    const row = analysis?.shooterRows?.find((candidate: any) => candidate.candidateId === selected) || analysis?.shooterRows?.[0];
+    const row = analysis?.shooterRows?.find((candidate: any) => candidate.candidateId === selected);
     if (!row || !Array.isArray(row.posts)) return json({ error: { category: "missing_review", message: "Review a detected scorecard before saving." } }, 400);
-    const reviewedPostCount = grid.length ? Math.max(...grid.map((cell) => cell.postNumber)) : row.posts.length;
+    const reviewedPostCount = review.postCount;
     const posts = Array.from({ length: reviewedPostCount }, (_, index) => { const postNumber = index + 1; const sourcePost = row.posts.find((post: any) => Number(post.postNumber) === postNumber) || {}; const reviewedCells = grid.filter((cell) => cell.postNumber === postNumber); return ({
       postNumber,
-      expectedTargets: reviewedCells.length || sourcePost.expectedTargets || sourcePost.targets?.length || sourcePost.detectedPostScore || null,
-      detectedScore: sourcePost.detectedPostScore,
+      expectedTargets: reviewedCells.length,
+      detectedScore: null,
       confidence: sourcePost.detectedPostScoreConfidence,
       targets: reviewedCells.map(reviewedCellToImportedTarget),
     }); });
