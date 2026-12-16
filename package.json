@@ -75,7 +75,8 @@
     "test:context-refresh": "node scripts/run-context-refresh-tests.mjs",
     "test:miss-evidence-boundaries": "node scripts/run-miss-evidence-boundaries-tests.mjs",
     "test:cache-coverage": "node scripts/run-cache-coverage-tests.cjs",
-    "test:auth-flows": "node scripts/run-auth-flow-tests.cjs"
+    "test:auth-flows": "node scripts/run-auth-flow-tests.cjs",
+    "test:scorecard-review-flow": "node scripts/run-scorecard-review-flow-tests.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",

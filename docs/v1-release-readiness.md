@@ -110,3 +110,9 @@ Account audit follow-up corrects immediate-session versus confirmation-required 
 
 
 Controlled QA production-service verification on December 16 passed fresh recovery-email delivery/link verification, exact `/reset-password` redirect, password update/login, refresh and logout refresh-token revocation. The QA account's private Sessions query returned no rows. Only the controlled QA credential changed; owner login and shooting data were untouched. This is service-level evidence, not full browser lifecycle or actual session-expiry verification. All 68 automated test/safety commands passed on the authentication follow-up, with typecheck and production build.
+
+## Current production import interactions
+
+#355 deployed READY at `c623f262f2d31361ba8017db5a20bf410523a104`; all 68 automated test/safety commands, typecheck and production build passed. No post-deployment inline finding at inspection.
+
+Actual ClayArena World Championship fetch/read and duplicate pause passed with 159/200, series total 159, winner 197 and place 582; no insert. Actual synthetic scorecard chooser/upload/AI/review passed the five-post 41/50 fixture and exact nine miss positions. No Training Score Sheet was saved. A live unknown-mark heading inconsistency and deeper generic-photo state/final-score validation weaknesses require the follow-up documented in `docs/scorecard-review-integrity.md`.
