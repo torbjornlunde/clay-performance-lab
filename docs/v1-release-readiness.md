@@ -116,3 +116,9 @@ Controlled QA production-service verification on December 16 passed fresh recove
 #355 deployed READY at `c623f262f2d31361ba8017db5a20bf410523a104`; all 68 automated test/safety commands, typecheck and production build passed. No post-deployment inline finding at inspection.
 
 Actual ClayArena World Championship fetch/read and duplicate pause passed with 159/200, series total 159, winner 197 and place 582; no insert. Actual synthetic scorecard chooser/upload/AI/review passed the five-post 41/50 fixture and exact nine miss positions. No Training Score Sheet was saved. A live unknown-mark heading inconsistency and deeper generic-photo state/final-score validation weaknesses require the follow-up documented in `docs/scorecard-review-integrity.md`.
+
+## Post-merge #356 review
+
+#356 deployed READY at `cd7a85a9d5fc15fe423a16d3eba5cad8ba98932f` with 69 passing test/safety commands, typecheck and production build. Its subsequent real-browser recheck was interrupted during upload and is not recorded as passing.
+
+A later P1 review reproduced corrections being discarded by multi-shooter row switching. The per-candidate draft follow-up preserves edited grids and unknowns without carrying them to another photo; see `docs/scorecard-row-drafts.md`. This is a release-blocking finding until its regression and deployment are verified. Separate atomic/idempotent generic Training import work remains required for uncertain network commit/retry outcomes.
