@@ -20,24 +20,27 @@ export default function ResetPasswordPage() {
     let mounted = true;
 
     async function prepareRecoverySession() {
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get("code");
-
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error && mounted) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const fragment = new URLSearchParams(window.location.hash.slice(1));
+        const code = params.get("code");
+        // An invalid link must not fall back to another persisted login session.
+        if (params.has("error") || params.has("error_code") || fragment.has("error") || fragment.has("error_code")) throw new Error("Invalid recovery link");
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+        }
+        const { data, error } = await supabase.auth.getSession();
+        if (error || !data.session) throw new Error("No recovery session");
+        if (mounted) setHasRecoverySession(true);
+      } catch {
+        if (mounted) {
+          setHasRecoverySession(false);
           setMsg(INVALID_RESET_LINK_MESSAGE);
         }
+      } finally {
+        if (mounted) setLoadingSession(false);
       }
-
-      const { data } = await supabase.auth.getSession();
-      if (!mounted) return;
-
-      if (!data.session) {
-        setMsg(INVALID_RESET_LINK_MESSAGE);
-      }
-      setHasRecoverySession(Boolean(data.session));
-      setLoadingSession(false);
     }
 
     prepareRecoverySession();
@@ -50,6 +53,10 @@ export default function ResetPasswordPage() {
     event.preventDefault();
     setMsg("");
     setSuccess(false);
+    if (loadingSession || submitting || !hasRecoverySession) {
+      setMsg(INVALID_RESET_LINK_MESSAGE);
+      return;
+    }
 
     if (password.length < 6) {
       setMsg("Choose a password with at least 6 characters.");
@@ -62,18 +69,18 @@ export default function ResetPasswordPage() {
     }
 
     setSubmitting(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setSubmitting(false);
-
-    if (error) {
-      setMsg("Password could not be updated. Open the reset link again or request a new one.");
-      return;
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      setPassword("");
+      setConfirmPassword("");
+      setSuccess(true);
+      setMsg("Password updated. You can now log in.");
+    } catch {
+      setMsg("Password could not be updated. Check your connection or request a new reset link.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setPassword("");
-    setConfirmPassword("");
-    setSuccess(true);
-    setMsg("Password updated. You can now log in.");
   }
 
   return (
