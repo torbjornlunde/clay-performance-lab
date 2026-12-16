@@ -90,6 +90,8 @@ try {
   assert.equal(initial.candidates[0].discipline, 'Trap', 'existing rows are shown immediately');
   assert.ok(initial.continuationToken, 'an unrelated cached hit cannot end an incomplete search');
   assert.equal(initial.debug.continuationAvailable, true);
+  assert.match(initial.debug.message, /not fully verified/);
+  assert.doesNotMatch(initial.debug.message, /still being indexed/, 'unverified legacy rows do not promise an active backfill');
   assert.ok(initial.debug.pendingListeIdQueueRemaining > 0, 'the UI can enable Continue search');
   const continued = await incomplete.post({ disciplines: ['Skeet'], continuationToken: initial.continuationToken, requestMode: 'continue', explicitContinue: true });
   assert.equal(continued.status, 200);

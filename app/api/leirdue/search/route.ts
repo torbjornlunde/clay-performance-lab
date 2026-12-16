@@ -174,7 +174,7 @@ export async function POST(request: Request) {
       debug.cacheDiagnostics.ingestionComplete = shared.stats.indexingComplete;
       debug.cacheDiagnostics.batchElapsedMs = shared.stats.queryDurationMs;
       debug.continuationAvailable = false;
-      debug.message = shared.stats.indexingComplete ? "Search complete. Shared Leirdue cache returned indexed results." : "Results still being indexed. Cached results are shown now. Additional Leirdue.net results may become available as the shared index is updated.";
+      debug.message = shared.stats.indexingComplete ? "Search complete. Shared Leirdue cache returned indexed results." : "Available cached results are shown. Index coverage is not fully verified; refresh original sources for unverified entries.";
       debug.candidateReasons.unshift(`Shared cache-only search: ${shared.stats.totalRows} total rows, ${shared.stats.validCount} valid, ${shared.stats.needsReviewCount} needs_review, ${shared.stats.invalidCount} invalid, ${shared.stats.failedCount} failed, exactNameRows=${shared.stats.exactNameRowsFound}, clubSuffixedRows=${shared.stats.clubSuffixedRowsFound}, ambiguousRejected=${shared.stats.ambiguousNameRowsRejected}, beforeSemanticDedup=${shared.stats.rowsBeforeSemanticDeduplication}, afterSemanticDedup=${shared.stats.canonicalCandidatesAfterSemanticDeduplication}, duplicateSourcesHidden=${shared.stats.duplicateSourceListsHidden}, ${shared.stats.reviewableCount} reviewable, coverage=${shared.stats.coverageStatus}, liveCrawlStarted=false.`);
       if (shared.stats.ok && shared.stats.reviewableCount > 0) {
         // Show available rows immediately, but do not let an incomplete index
