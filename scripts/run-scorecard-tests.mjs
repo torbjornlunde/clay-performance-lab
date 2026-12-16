@@ -50,13 +50,13 @@ assert.equal(trainingPayload.scoreSheet.number_of_posts,1); assert.deepEqual(tra
 
 
 const trainingApplySource = readFileSync('app/api/scorecard/training/apply/route.ts','utf8');
-assert.match(trainingApplySource,/shooter_name:\s*payload\.shooter\.name/,'Training import shooter insert uses shooter_name');
-assert.match(trainingApplySource,/total_score:\s*totalScore/,'Training import shooter insert writes total_score');
+assert.match(trainingApplySource,/import_reviewed_training_scorecard/,'Training import writes through its atomic database transaction');
+assert.doesNotMatch(trainingApplySource,/\.from\("training_score_sheet/,'the endpoint cannot leave independent partial child writes');
 assert.match(trainingApplySource,/missing_discipline/,'blank discipline is blocked by save API');
 assert.match(trainingApplySource,/missing_date/,'blank date is blocked by save API');
-assert.match(trainingApplySource,/cleanupCreatedSheet/,'failed child insert cleans up newly created sheet');
+assert.doesNotMatch(trainingApplySource,/cleanupCreatedSheet|\.delete\(/,'failed imports rely on transaction rollback without deleting user data');
 assert.doesNotMatch(trainingApplySource,/analysis\.detectedTitle \|\| null/,'location does not fall back to detected title');
-assert.match(trainingApplySource,/expectedTargets:\s*reviewedCells\.length/,'reviewed grid target counts drive saved expectedTargets');
+assert.match(trainingApplySource,/validateReviewedTrainingGrid/,'complete reviewed positions drive transaction scores and target counts');
 const minimalImportPageSource = readFileSync('app/import/scorecard/page.tsx','utf8');
 assert.match(minimalImportPageSource,/useState\(""\)/,'expected total targets can be blank by default');
 assert.doesNotMatch(minimalImportPageSource,/useState\("120"\)/,'expected total targets does not default to Sokna example');
