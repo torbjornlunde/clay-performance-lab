@@ -1,6 +1,8 @@
 "use client";
 
 import { isStatisticalSession } from "@/lib/results/provenance";
+import { readTrainingSheetVolume } from "@/lib/scoreSheets/readTrainingVolume";
+import { type RecordedVolume, type SheetVolumeCoverage } from "@/lib/scoreSheets/trainingVolume";
 import { resultScore, winnerPercentage } from "@/lib/results/metrics";
 
 import { useEffect, useMemo, useState } from "react";
@@ -67,13 +69,7 @@ type TrainingHistoryItem =
   | { kind: "practice_log"; id: string; date: string; createdAt: string; log: SimpleTrainingLog }
   | { kind: "training_score_sheet"; id: string; date: string; createdAt: string; sheet: TrainingScoreSheetLog };
 
-type TrainingVolumeLog = {
-  date: string;
-  targets_fired: number;
-  hits: number | null;
-  kind: "practice_log" | "training_score_sheet";
-  discipline: string | null;
-};
+type TrainingVolumeLog = RecordedVolume;
 
 type TrainingVolumeInsights = {
   trainingTargetsThisYear: number;
@@ -202,17 +198,8 @@ function sortTrainingHistoryItems(a: TrainingHistoryItem, b: TrainingHistoryItem
   return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 }
 
-function scoreSheetToVolumeLog(sheet: TrainingScoreSheetLog): TrainingVolumeLog {
-  return {
-    date: sheet.session_date,
-    targets_fired: sheet.total_targets,
-    hits: null,
-    kind: "training_score_sheet",
-    discipline: sheet.discipline || null,
-  };
-}
-
-function simpleLogToVolumeLog(log: SimpleTrainingLog): TrainingVolumeLog {
+function simpleLogToVolumeLog(log: SimpleTrainingLog): TrainingVolumeLog | null {
+  if (!Number.isSafeInteger(log.targets_fired) || log.targets_fired <= 0 || log.hits !== null && (!Number.isSafeInteger(log.hits) || log.hits < 0 || log.hits > log.targets_fired)) return null;
   return {
     date: log.date,
     targets_fired: log.targets_fired,
@@ -222,10 +209,10 @@ function simpleLogToVolumeLog(log: SimpleTrainingLog): TrainingVolumeLog {
   };
 }
 
-function trainingSessionToVolumeLog(session: SessionRow, missCounts: Record<string, number>): TrainingVolumeLog | null {
+function trainingSessionToVolumeLog(session: SessionRow): TrainingVolumeLog | null {
   if (!isStatisticalSession(session) || session.session_type !== "Training" || !isUsableNumber(session.total_targets) || session.total_targets <= 0) return null;
-  const missCount = missCounts[session.id] || 0;
   const score = resultScore(session);
+  if (score === null) return null;
   return {
     date: session.competition_date || session.created_at.slice(0, 10),
     targets_fired: session.total_targets,
@@ -265,7 +252,7 @@ function buildTrainingVolumeInsights(logs: TrainingVolumeLog[], today = new Date
     insightMessages.push("No training volume logged yet. Add a practice log or training score sheet to start tracking your season.");
   } else if (datedLogs.length === 1) {
     insightMessages.push("You have logged one training session. Add a few more sessions to see training rhythm insights.");
-  } else {
+  } else if (!datedLogs.some(log => log.partial)) {
     if (daysSinceLastTrainingSession !== null && daysSinceLastTrainingSession >= 14) {
       insightMessages.push(`It has been ${daysSinceLastTrainingSession} days since your last logged training session.`);
     }
@@ -368,8 +355,10 @@ function TrainingVolumeInsightsCard({
   insights,
   loading,
   error,
+  coverage,
 }: {
   insights: TrainingVolumeInsights;
+  coverage: SheetVolumeCoverage[];
   loading: boolean;
   error: string;
 }) {
@@ -387,10 +376,12 @@ function TrainingVolumeInsightsCard({
       ) : (
         <>
           <div className="trainingVolumeCompactList">
-            <p><strong>This year:</strong> {formatMetricNumber(insights.trainingTargetsThisYear)} targets · {formatMetricNumber(insights.trainingSessionsThisYear)} sessions</p>
-            <p><strong>Last 30 days:</strong> {formatMetricNumber(insights.trainingTargetsLast30Days)} targets · {formatMetricNumber(insights.trainingSessionsLast30Days)} sessions</p>
-            <p><strong>Average:</strong> {formatMetricNumber(insights.averageTargetsPerSessionThisYear)} targets/session</p>
+            <p><strong>This year:</strong> {formatMetricNumber(insights.trainingTargetsThisYear)} recorded targets · {formatMetricNumber(insights.trainingSessionsThisYear)} records</p>
+            <p><strong>Last 30 days:</strong> {formatMetricNumber(insights.trainingTargetsLast30Days)} recorded targets · {formatMetricNumber(insights.trainingSessionsLast30Days)} records</p>
+            <p><strong>Average:</strong> {formatMetricNumber(insights.averageTargetsPerSessionThisYear)} recorded targets/record</p>
           </div>
+          <p className="small muted">Counts recorded shots and known post totals for your participant row. Planned and blank targets are excluded; partial scorecards contribute only recorded targets.</p>
+          {coverage.some(row => row.status !== "complete") && <p className="small muted">Scorecard coverage: {coverage.filter(row => row.status === "partial").length} partial · {coverage.filter(row => row.status === "blank").length} blank · {coverage.filter(row => row.status === "unattributed").length} without a unique self match · {coverage.filter(row => row.status === "invalid").length} requiring review. Open training to complete or check these records.</p>}
           {insights.insightMessages[0] && <p className="small muted trainingVolumeCompactInsight">{insights.insightMessages[0]}</p>}
         </>
       )}
@@ -481,6 +472,7 @@ export default function StatsPage() {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [missCounts, setMissCounts] = useState<Record<string, number>>({});
   const [performanceTrainingLogs, setPerformanceTrainingLogs] = useState<PerformanceTrainingLog[]>([]);
+  const [sheetVolumeCoverage, setSheetVolumeCoverage] = useState<SheetVolumeCoverage[]>([]);
   const [volumeLogs, setVolumeLogs] = useState<TrainingVolumeLog[]>([]);
   const [grounds, setGrounds] = useState<UserShootingGround[]>([]);
   const [selectedGroundKey, setSelectedGroundKey] = useState<string | null>(null);
@@ -523,7 +515,7 @@ export default function StatsPage() {
     }
 
     const todayValue = isoDateValue(new Date());
-    const [sessionsResult, missesResult, performanceTrainingResult, volumeTrainingResult, volumeScoreSheetsResult, groundsResult] = await Promise.all([
+    const [sessionsResult, missesResult, performanceTrainingResult, volumeTrainingResult, sheetVolumeResult, groundsResult] = await Promise.all([
       supabase.from("sessions").select("*,user_shooting_grounds(display_name)").order("created_at", { ascending: false }).returns<SessionRow[]>(),
       supabase.from("misses").select("session_id,missed_target").returns<MissRow[]>(),
       supabase
@@ -544,13 +536,7 @@ export default function StatsPage() {
         .lte("date", todayValue)
         .order("date", { ascending: true })
         .returns<SimpleTrainingLog[]>(),
-      supabase
-        .from("training_score_sheets")
-        .select("id,title,session_date,location,discipline,session_type,number_of_posts,targets_per_post,total_targets,created_at")
-        .in("session_type", ["training", "shared_training"])
-        .lte("session_date", todayValue)
-        .order("session_date", { ascending: true })
-        .returns<TrainingScoreSheetLog[]>(),
+      readTrainingSheetVolume(supabase,u.user.id,todayValue).then(data => ({ data, error: null })).catch(error => ({ data: null, error })),
       supabase.from("user_shooting_grounds").select("id,display_name,normalized_display_name,country_code,municipality").order("display_name").returns<UserShootingGround[]>(),
     ]);
 
@@ -560,17 +546,19 @@ export default function StatsPage() {
     setGrounds(groundsResult.data || []);
     setMissCounts(counts);
     if (groundsResult.error) setGroundError("Personal shooting grounds could not be loaded right now.");
-    if (performanceTrainingResult.error || volumeTrainingResult.error || volumeScoreSheetsResult.error) {
+    if (performanceTrainingResult.error || volumeTrainingResult.error || sheetVolumeResult.error) {
       setTrainingLoadError("Training history could not be loaded right now.");
       setPerformanceTrainingLogs([]);
       setVolumeLogs([]);
+      setSheetVolumeCoverage([]);
     } else {
       setTrainingLoadError("");
+      setSheetVolumeCoverage(sheetVolumeResult.data?.coverage || []);
       setPerformanceTrainingLogs(performanceTrainingResult.data || []);
       setVolumeLogs([
-        ...(volumeTrainingResult.data || []).map(simpleLogToVolumeLog),
-        ...(sessionsResult.data || []).map((session) => trainingSessionToVolumeLog(session, counts)).filter((log): log is TrainingVolumeLog => Boolean(log)),
-        ...(volumeScoreSheetsResult.data || []).map(scoreSheetToVolumeLog),
+        ...(volumeTrainingResult.data || []).map(simpleLogToVolumeLog).filter((log): log is TrainingVolumeLog => log !== null),
+        ...(sessionsResult.data || []).map((session) => trainingSessionToVolumeLog(session)).filter((log): log is TrainingVolumeLog => Boolean(log)),
+        ...(sheetVolumeResult.data?.logs || []),
       ]);
     }
     setLoading(false);
@@ -904,7 +892,7 @@ export default function StatsPage() {
 
       {!loading && (selectedType === "training" || selectedType === "all") && (
         <TrainingVolumeInsightsCard
-          insights={volumeInsights}
+          insights={volumeInsights} coverage={sheetVolumeCoverage.filter(row => !selectedDiscipline || row.discipline === selectedDiscipline)}
           loading={loading}
           error={trainingLoadError}
         />

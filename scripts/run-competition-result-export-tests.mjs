@@ -40,5 +40,5 @@ const downloadAction = page.slice(page.indexOf("async function downloadCsv"), pa
 assert.match(page, /getDisciplineDefinition\(sheet\?\.discipline\)\.areaSingular/); assert.match(page, /postLabel: areaLabel/); assert.doesNotMatch(page, /includes\("compak"\)/);
 assert.match(page, /competitionResultTableWrap/); assert.match(page, /competitionResultPrint[\s\S]*row\.postScores\.map/); assert.match(css, /\.competitionResultPrint \{ display: none; \}/); assert.match(css, /@media print[\s\S]*\.competitionResultTableWrap \{ display: none[\s\S]*\.competitionResultPrint \{ display: block/); assert.match(css, /grid-template-columns: repeat\(auto-fit/);
 assert.doesNotMatch(training, /Print result|Download CSV|View final result/); assert.equal(fs.existsSync(path.join(root, "lib/scoreSheets/competitionScoring.ts")), false); assert.doesNotMatch(page, /from\("sessions"\)|localStorage|public.*result|service.role/i);
-const stats = fs.readFileSync(path.join(root, "app/stats/page.tsx"), "utf8"); assert.match(stats, /\.in\("session_type", \["training", "shared_training"\]\)/);
+const stats = fs.readFileSync(path.join(root, "lib/scoreSheets/readTrainingVolume.ts"), "utf8"); assert.match(stats, /\.in\("session_type", \["training", "shared_training"\]\)/);
 console.log("Competition result projection, CSV safety, private route, print wiring, and separation checks passed.");

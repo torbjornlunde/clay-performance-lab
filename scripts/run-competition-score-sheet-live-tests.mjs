@@ -77,7 +77,7 @@ assert.match(revisionMigration, /before update on public\.training_score_sheets/
 for (const proof of ["parent revision did not advance from T1 to T2", "stale T1 revision updated the parent", "current T2 revision did not update exactly one row", "parent revision did not advance from T2 to T3"]) assert.match(sqlRegression, new RegExp(proof));
 assert.equal(existsSync("lib/competitionScoring.ts"), false);
 assert.doesNotMatch(editor, /\.from\("sessions"\)/);
-assert.match(readFileSync("app/stats/page.tsx", "utf8"), /\["training", "shared_training"\]/);
+assert.match(readFileSync("lib/scoreSheets/readTrainingVolume.ts", "utf8"), /\["training", "shared_training"\]/);
 
 execSync("rm -rf .competition-live-test-build");
 console.log("Competition Score Sheet live tests passed.");
