@@ -8,4 +8,11 @@ Recovery preparation terminates on explicit query/fragment errors and failed cod
 
 Behavioral tests execute the actual TSX handlers and entry hook with only React state/router and Supabase I/O substituted. They cover immediate/confirmation signup, login/reset request failures, invalid/expired query and fragment links, failed code exchange with a stored session, missing sessions, password-update rejection/success, stale auth lookup and subscription cleanup. This is component-level behavioral verification, not a native phone or delivered-email UI end-to-end claim.
 
-No database migration, authentication configuration change or real user password change. What's new v16.12.26. Social: possible future reliability roundup, no publishing.
+No database migration or authentication configuration change. No existing shooter credential was changed. What's new v16.12.26. Social: possible future reliability roundup, no publishing.
+
+
+## Controlled production-service check — December 16
+
+The existing isolated release QA account received a fresh recovery email. Its expected-project link returned a recovery session and exactly the `/reset-password` production path. Auth API checks then passed password update, password login, refresh and global logout; refresh with the logged-out token returned HTTP 400. An authenticated private Sessions query returned an empty set for this account. Only its generated QA password changed, with credentials kept outside the repository and output.
+
+These are actual delivered-email/API checks. Native browser password entry, actual session expiry and confirmation-required production configuration remain unverified. No owner session was logged out, no shooting records were created and no access role was elevated.

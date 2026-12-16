@@ -26,6 +26,8 @@ function filled(auth,signup=false){const h=harness('app/login/page.tsx',auth);if
 (async()=>{
   let h=filled({signUp:async()=>success(session)},true);await h.submit();assert.deepEqual(h.routes,['/dashboard']);assert(!h.text().includes('confirm your account'));assert.equal(h.submitDisabled(),false);
   h=filled({signUp:async()=>success(null)},true);await h.submit();assert.deepEqual(h.routes,[]);assert.match(h.text(),/Check your email to confirm/);assert.equal(h.submitDisabled(),false);
+  h=filled({signInWithPassword:async()=>success(session)});await h.submit();assert.deepEqual(h.routes,['/dashboard']);
+  h=filled({signInWithPassword:async()=>success(null)});await h.submit();assert.deepEqual(h.routes,[]);assert.match(h.text(),/Login could not be completed/);
   h=filled({signInWithPassword:fail});await h.submit();assert.match(h.text(),/Check your connection/);assert.equal(h.submitDisabled(),false);assert.deepEqual(h.routes,[]);
   h=filled({signUp:fail},true);await h.submit();assert.match(h.text(),/Check your connection/);assert.equal(h.submitDisabled(),false);
   h=filled({signInWithPassword:async()=>({error:{message:'invalid credentials'}})});await h.submit();assert.match(h.text(),/Login could not be completed/);assert.equal(h.submitDisabled(),false);
