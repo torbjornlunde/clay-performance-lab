@@ -1,3 +1,4 @@
+import { buildTrainingExport, type TrainingExportInput } from "./trainingExport";
 import { isStatisticalSession } from "../results/provenance";
 import { resultScore, resultQualityIssues, winnerPercentage, summarizeResults } from "../results/metrics";
 import { totalMisses } from "@/lib/misses/scoring";
@@ -95,7 +96,7 @@ export type ExportPostTarget = {
   notes?: string | null;
 };
 
-export type ExportUserDataInput = {
+export type ExportUserDataInput = TrainingExportInput & {
   sessions: ExportSession[];
   misses: ExportMiss[];
   courses: ExportCourse[];
@@ -104,7 +105,7 @@ export type ExportUserDataInput = {
   exportCreatedAt?: Date;
 };
 
-type SheetValue = string | number | null;
+type SheetValue = string | number | boolean | null;
 type SheetRow = Record<string, SheetValue>;
 type WorkbookSheet = { name: string; rows: SheetRow[]; headers: string[] };
 type UserDataWorkbook = { sheets: WorkbookSheet[] };
@@ -477,6 +478,27 @@ export function createUserDataWorkbook(input: ExportUserDataInput) {
     ["Metric", "Value"],
   );
 
+  const training = buildTrainingExport(input);
+  workbook.sheets.push(...training.sheets);
+  const summarySheet = workbook.sheets.find(sheet => sheet.name === "Summary");
+  if (summarySheet) summarySheet.rows.push(...training.summary);
+  // Excel cells have a text-size limit. Keep oversized notes/snapshots intact
+  // in linked chunks rather than producing a workbook that requires repair.
+  const longText: SheetRow[] = [];
+  for (const sheet of workbook.sheets) for (const [index, row] of sheet.rows.entries()) for (const header of sheet.headers) {
+    const value = row[header];
+    if (typeof value !== "string" || value.length <= 30000) continue;
+    const chunks: string[] = [];
+    for (let start = 0; start < value.length;) {
+      let end = Math.min(start + 30000, value.length);
+      const last = value.charCodeAt(end - 1);
+      if (end < value.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+      chunks.push(value.slice(start,end)); start = end;
+    }
+    chunks.forEach((text, part) => longText.push({ Worksheet: sheet.name, Row: index + 2, Column: header, Part: part + 1, Parts: chunks.length, Text: text }));
+    row[header] = `See Long text: ${sheet.name}, row ${index + 2}, column ${header} (${chunks.length} parts).`;
+  }
+  if (longText.length) addSheet(workbook,"Long text",longText,["Worksheet","Row","Column","Part","Parts","Text"]);
   return workbook;
 }
 
@@ -506,10 +528,10 @@ export async function createUserDataXlsx(input: ExportUserDataInput) {
     for (const row of sheet.rows) {
       const added = worksheet.addRow(sheet.headers.map((header) => {
         const value = row[header] ?? null;
-        if (["Date", "Session date", "Created at", "Imported at"].includes(header) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) {
+        if (["Date", "Session date", "Created at", "Imported at", "Updated at", "Upgraded at", "Finalized at"].includes(header) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) {
           const date = new Date(value); if (Number.isFinite(date.getTime())) return date;
         }
-        return header === "Performance %" && typeof value === "number" ? value / 100 : value;
+        return ["Performance %", "Hit %"].includes(header) && typeof value === "number" ? value / 100 : value;
       }));
       if (sheet.name === "Summary" && row["Value type"] === "percentage" && typeof row.Value === "number") {
         added.getCell(2).value = row.Value / 100; added.getCell(2).numFmt = "0.00%";
@@ -519,8 +541,8 @@ export async function createUserDataXlsx(input: ExportUserDataInput) {
       }
     }
     sheet.headers.forEach((header,index) => {
-      if (header === "Performance %") worksheet.getColumn(index+1).numFmt = "0.00%";
-      if (["Date", "Session date", "Created at", "Imported at"].includes(header)) worksheet.getColumn(index+1).numFmt = header === "Created at" ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
+      if (["Performance %", "Hit %"].includes(header)) worksheet.getColumn(index+1).numFmt = "0.00%";
+      if (["Date", "Session date", "Created at", "Imported at", "Updated at", "Upgraded at", "Finalized at"].includes(header)) worksheet.getColumn(index+1).numFmt = ["Created at", "Updated at", "Upgraded at", "Finalized at"].includes(header) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
     });
     worksheet.views = [{ state: "frozen", ySplit: 1 }];
     worksheet.getRow(1).font = { bold: true };
