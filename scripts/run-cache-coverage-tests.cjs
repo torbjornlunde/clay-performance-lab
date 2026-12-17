@@ -40,12 +40,67 @@ function db(current, readError = null, writeError = null) {
   // Execute the actual shared search reader, replacing only database I/O.
   process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co'; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='public-fixture-key';
   let status={status:'complete',parser_version:'leirdue-shared-v1'};
-  const readDb={from(){const q={select(){return q},eq(){return q},in(){return q},like(){return q},ilike(){return q},order(){return q},range:async()=>({data:[],error:null}),maybeSingle:async()=>({data:status,error:null})};return q}};
+  let page = async () => ({data:[],error:null});
+  const prefixes=[];
+  const readDb = {
+    rpc(name,args){
+      prefixes.push([name,args.p_year,args.p_prefix]);
+      return this.from('prefix');
+    },
+    from(table){
+    let kind=table==='prefix'?'club':'exact';
+    const q={select(){return q},eq(){return q},in(){return q},ilike(k,v){assert.equal(v,'fixture%example%');kind='variant';return q},order(){return q},
+      range:(start)=>page(kind,start),maybeSingle:async()=>({data:status,error:null})};
+    return q;
+  }};
   const path=require('node:path'), modules=new Map();
   function load(file){file=path.resolve(file);if(modules.has(file))return modules.get(file).exports;const m={exports:{}};modules.set(file,m);const req=name=>name==='server-only'?{}:name==='@supabase/supabase-js'?{createClient:()=>readDb}:name.startsWith('@/')?load(name.replace('@/','')+'.ts'):name.startsWith('.')?load(path.resolve(path.dirname(file),name)+'.ts'):require(name);new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(req,m,m.exports);return m.exports;}
   const reader=load('lib/leirdue/cache.ts'); const search=()=>reader.getSharedLeirdueShooterResults({shooterName:'Fixture Example',year:2026,disciplines:[],authorization:'Bearer fixture'});
   assert.equal((await search()).stats.indexingComplete,false,'legacy completed year is unverified even with no matching rows');
+  assert.deepEqual(prefixes,[
+    ['leirdue_shared_name_prefix',2026,'fixture example '],
+    ['leirdue_shared_name_prefix',2026,'fixture']
+  ],'club boundary and variant prefix use the invoker RPC');
   status={status:'complete',parser_version:version};assert.equal((await search()).stats.indexingComplete,true,'verified year can return a genuinely empty search');
   status=null;assert.equal((await search()).stats.coverageStatus,'not_started');
+  status={status:'complete',parser_version:version};
+  const row={event_id:'1',liste_id:'10',original_name:'Fixture Example',normalized_name:'fixture example',event_title:'NM Compak Sporting',
+    discipline:'Compak Sporting',event_date:'2026-05-01',source_url:'https://www.leirdue.net/?stevne=1&liste_id=10',
+    score:45,series_scores:[22,23],total_targets:50,winning_score:48,validation_status:'valid',parser_version:version,parsed_at:'2026-05-03'};
+  const nextDay={...row,liste_id:'11',event_date:'2026-05-02',source_url:row.source_url.replace('=10','=11')};
+  const failed={data:null,error:{message:'sensitive upstream body'}};
+  page=async kind=>({data:kind==='club'?[]:[row,nextDay],error:null});
+  const complete=await search();
+  assert.equal(complete.stats.indexingComplete,true);
+  assert.equal(complete.candidates[0].ownScore,90,'verified rows can be combined across days');
+  for(const survivor of ['exact','club','variant']){
+    page=async(kind,start)=>{
+      if(kind===survivor)return {data:[row,nextDay],error:null};
+      if(kind==='variant'||survivor==='variant'&&kind==='club')throw Error('sensitive upstream body');
+      return start===0?{data:Array(500).fill({...row,event_id:'99',source_url:'unusable'}),error:null}:failed;
+    };
+    const result=await search();
+    assert.equal(result.stats.ok,false);
+    assert.equal(result.stats.indexingComplete,false);
+    assert.equal(result.stats.totalRows,2,'failed pages are discarded in full');
+    assert.doesNotMatch(result.stats.error,/sensitive/);
+    assert.equal(result.stats.reviewableCount,1);
+    const preview=result.candidates[0];
+    assert.equal(preview.ownScore,45,'no partial multi-day sum');
+    assert.equal(preview.sourceRefreshRequired,true);
+    assert.equal(preview.importRecommended,false);
+    assert.equal(preview.totalTargets,null);
+    assert.equal(preview.winningScore,null);
+    assert.equal(preview.cacheContributions,undefined);
+    assert.equal(preview.confidence,'low');
+  }
+  page=async()=>failed;
+  assert.equal((await search()).stats.reviewableCount,0);
+  page=async()=>({data:[row],error:null});
+  status={status:'complete',parser_version:'leirdue-shared-v1'};
+  const recovered=await search();
+  assert.equal(recovered.stats.ok,true);
+  assert.equal(recovered.stats.indexingComplete,false);
+  assert.equal(recovered.candidates[0].totalTargets,50,'a later healthy read restores current source evidence');
   console.log('Current-parser coverage, actual status writers and search reader, stale markers, missing counts and errors passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

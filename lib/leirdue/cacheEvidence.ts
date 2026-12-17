@@ -17,9 +17,13 @@ export function applySharedCacheEvidence(candidate:LeirdueCandidate, row:Snapsho
       if(verifiedCacheSnapshot(checked,request,new Map([[proof.key,proof]])))return checked;
     }
   }
+  return unverifiedCachePreview(candidate, "Older cached result: refresh the original source before importing. Target count and winner are not verified.", `Unverified cached values retained at source; parser=${row.parser_version||"unknown"}.`);
+}
+
+export function unverifiedCachePreview(candidate: LeirdueCandidate, warning: string, note: string): LeirdueCandidate {
   return {...candidate,totalTargets:null,maxScore:null,winningScore:null,seriesScores:[],cacheEvidenceKey:undefined,cacheContributions:undefined,cacheAggregation:undefined,sourceRefreshRequired:true,confidence:"low",category:candidate.category==="control"?"control":"review",importRecommended:false,
-    warnings:[...(candidate.warnings||[]),"Older cached result: refresh the original source before importing. Target count and winner are not verified."],
-    notes:`${candidate.notes} Unverified cached values retained at source; parser=${row.parser_version||"unknown"}.`};
+    warnings:[...(candidate.warnings||[]),warning],
+    notes:`${candidate.notes} ${note}`};
 }
 
 export type CachedSource = "shared" | "parsed";

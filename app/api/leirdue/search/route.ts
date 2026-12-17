@@ -176,7 +176,7 @@ export async function POST(request: Request) {
       debug.continuationAvailable = false;
       debug.message = shared.stats.indexingComplete ? "Search complete. Shared Leirdue cache returned indexed results." : "Available cached results are shown. Index coverage is not fully verified; refresh original sources for unverified entries.";
       debug.candidateReasons.unshift(`Shared cache-only search: ${shared.stats.totalRows} total rows, ${shared.stats.validCount} valid, ${shared.stats.needsReviewCount} needs_review, ${shared.stats.invalidCount} invalid, ${shared.stats.failedCount} failed, exactNameRows=${shared.stats.exactNameRowsFound}, clubSuffixedRows=${shared.stats.clubSuffixedRowsFound}, ambiguousRejected=${shared.stats.ambiguousNameRowsRejected}, beforeSemanticDedup=${shared.stats.rowsBeforeSemanticDeduplication}, afterSemanticDedup=${shared.stats.canonicalCandidatesAfterSemanticDeduplication}, duplicateSourcesHidden=${shared.stats.duplicateSourceListsHidden}, ${shared.stats.reviewableCount} reviewable, coverage=${shared.stats.coverageStatus}, liveCrawlStarted=false.`);
-      if (shared.stats.ok && shared.stats.reviewableCount > 0) {
+      if (shared.stats.reviewableCount > 0) {
         // Show available rows immediately, but do not let an incomplete index
         // prevent the user from finding results in other disciplines.
         const nextToken = shared.stats.indexingComplete ? null : restartIncompleteScopeToken;
@@ -185,6 +185,12 @@ export async function POST(request: Request) {
         debug.cacheDiagnostics.continuationRequired = Boolean(nextToken);
         return NextResponse.json({ candidates: shared.candidates, debug, continuationToken: nextToken });
       }
+    }
+
+    function includeSharedReadFailure(debug: ReturnType<typeof emptyLeirdueSearchDebug>) {
+      if (!initialShared?.stats.error) return;
+      debug.cacheDiagnostics.cacheReadOk = false;
+      debug.cacheDiagnostics.cacheReadErrors = [...debug.cacheDiagnostics.cacheReadErrors, initialShared.stats.error];
     }
 
     const cached = !sourceUrl
@@ -200,6 +206,7 @@ export async function POST(request: Request) {
       debug.normalizedSearchName = shooterName.toLowerCase().replace(/\s+/g, " ").trim();
       debug.selectedDisciplineFilters = disciplines;
       applyCacheStatsToDebug(debug, cached, progress);
+      includeSharedReadFailure(debug);
       debug.cacheDiagnostics.requestMode = requestMode;
       debug.cacheDiagnostics.explicitContinuationRequested = false;
       debug.cacheDiagnostics.buttonAction = buttonAction;
@@ -256,6 +263,7 @@ export async function POST(request: Request) {
     result.debug.cacheDiagnostics.sentExplicitContinue = explicitContinue;
     result.debug.cacheDiagnostics.requestScopeKey = `${shooterName.toLowerCase().replace(/\s+/g, " ").trim()}|${year}|${disciplines.map((discipline) => discipline.toLowerCase().trim()).sort().join(",")}`;
     applyCacheStatsToDebug(result.debug, cached, progress);
+    includeSharedReadFailure(result.debug);
     if (initialShared) {
       result.debug.cacheDiagnostics.totalSharedRows = initialShared.stats.totalRows;
       result.debug.cacheDiagnostics.validSharedRows = initialShared.stats.validCount;
