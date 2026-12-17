@@ -14,6 +14,8 @@ const react = {
 };
 global.window={location:{search:''},setTimeout(fn){timers.add(fn);return fn},clearTimeout(fn){timers.delete(fn)}};
 global.fetch=async(url,init)=>{
+  if(url==='/api/leirdue/parse-link')return Response.json({error:'Invalid link fixture'},{status:400});
+  if(url==='/api/leirdue/debug-parse')return Response.json({},{status:400});
   assert.equal(url,'/api/leirdue/search');
   const body=JSON.parse(init.body);calls.push(body);
   if(mode==='fail')return Response.json({error:'fixture retry'},{status:503});
@@ -52,6 +54,9 @@ function render(){
   return {
     change(label,value){nodes.find(n=>n.props['aria-label']===label||n.props.id===label).props.onChange({target:{value}})},
     submit:()=>nodes.find(n=>n.type==='form').props.onSubmit({preventDefault(){}}),
+    alert:nodes.find(n=>n.props.role==='alert')?.props.children,
+    findLink:nodes.find(n=>n.props.children==='Find result')?.props.onClick,
+    retryLink:nodes.find(n=>n.props.children==='Try another result parser')?.props.onClick,
     more:nodes.find(n=>n.type==='button'&&n.props.children==='Continue search')?.props.onClick,
     year:nodes.find(n=>n.props['aria-label']==='Year').props,
   };
@@ -71,7 +76,16 @@ function render(){
   assert.equal(timers.size,0,'cached previews never queue an unrequested live request');
   next.change('Year','2024');
   assert(!render().more);
+  render().findLink();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(render().alert,'Invalid link fixture');
+  await render().retryLink();
+  assert.match(render().alert,/Could not import/);
+  assert(!render().more);
+  render().change('leirdue-link','');
+  assert(!render().alert);
   render().change('Year','2025');
+  assert(render().more,'failed link preserves the prior search');
   render().change('Shooter name','Other Example');
   assert(!render().more);
   render().change('Shooter name','Fixture Example');

@@ -630,6 +630,7 @@ export default function LeirdueImportPage() {
   const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [linkError, setLinkError] = useState("");
   const [success, setSuccess] = useState("");
   const [debug, setDebug] = useState<LeirdueSearchDebug | null>(null);
   const [manualListChoices, setManualListChoices] = useState<ManualListChoice[]>([]);
@@ -769,14 +770,15 @@ export default function LeirdueImportPage() {
   async function parseDirectUrl() {
     if (busy) return;
     setError("");
+    setLinkError("");
     setSuccess("");
     setManualListChoices([]);
     if (!sourceUrl.trim()) {
-      setError("Paste a Leirdue.net result URL first.");
+      setLinkError("Paste a Leirdue.net result URL first.");
       return;
     }
     if (!shooterName.trim()) {
-      setError("Enter the shooter name to find in the Leirdue result list.");
+      setLinkError("Enter the shooter name to find in the Leirdue result list.");
       return;
     }
     setSearching(true);
@@ -788,7 +790,7 @@ export default function LeirdueImportPage() {
       });
       const data = (await response.json()) as DirectParseResponse;
       if (!response.ok || !data.candidate) {
-        setError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
+        setLinkError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
         setDebug(null);
         return;
       }
@@ -800,7 +802,7 @@ export default function LeirdueImportPage() {
       await setReviewedCandidates(mergeCandidates(progressScopeKey ? [] : candidates, [candidate]));
       setSuccess("Parsed one Leirdue result. Review the fields and duplicate status before saving.");
     } catch {
-      setError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
+      setLinkError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
     } finally {
       setSearching(false);
     }
@@ -809,12 +811,13 @@ export default function LeirdueImportPage() {
   async function fetchManualLink(link = sourceUrl) {
     if (busy) return;
     setError("");
+    setLinkError("");
     setSuccess("");
     setSavedImport(null);
     setManualListChoices([]);
     setManualReviewActive(false);
     if (!link.trim()) {
-      setError("Please paste a valid Leirdue.net result or event link.");
+      setLinkError("Please paste a valid Leirdue.net result or event link.");
       return;
     }
     setSearching(true);
@@ -828,7 +831,7 @@ export default function LeirdueImportPage() {
       });
       const data = (await response.json()) as LinkParseResponse;
       if (!response.ok || !data.ok) {
-        setError(data.error || "We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
+        setLinkError(data.error || "We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
         return;
       }
       if (data.listChoices.length > 0 && data.candidates.length === 0) {
@@ -850,7 +853,7 @@ export default function LeirdueImportPage() {
       setManualReviewActive(true);
       setSuccess(`Found ${data.candidates.length} result row${data.candidates.length === 1 ? "" : "s"}. Select your result below.`);
     } catch {
-      setError("We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
+      setLinkError("We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
     } finally {
       setSearching(false);
       setSearchStatus("");
@@ -906,6 +909,7 @@ export default function LeirdueImportPage() {
     }
 
     setError("");
+    setLinkError("");
     setSuccess("");
     setSearching(true);
     setSearchProgress(reset || scopeChanged ? 0 : Math.max(progressHighByScopeRef.current.get(activeScopeKey) || 0, 15));
@@ -1060,6 +1064,7 @@ export default function LeirdueImportPage() {
 
   async function saveReviewedBatch() {
     setError("");
+    setLinkError("");
     setSuccess("");
     setSavedImport(null);
     const chosen = candidates.filter((candidate) => candidate.selected && visibleImportCandidate(candidate));
@@ -1149,11 +1154,12 @@ export default function LeirdueImportPage() {
         <p>Paste an event or result-list link. We will find the available results for you to review.</p>
         <section className="manualImportMethodCard manualLinkImportPanel">
           <label htmlFor="leirdue-link">Leirdue.net link</label>
-          <input disabled={busy} id="leirdue-link" type="url" inputMode="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void fetchManualLink(); } }} placeholder="https://www.leirdue.net/?stevne=..." />
+          <input disabled={busy} id="leirdue-link" type="url" inputMode="url" value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); setLinkError(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void fetchManualLink(); } }} placeholder="https://www.leirdue.net/?stevne=..." />
           <div className="btns">
             <button type="button" disabled={busy || !sourceUrl.trim()} onClick={() => void fetchManualLink()}>{searching ? "Finding..." : "Find result"}</button>
           </div>
-          {error && sourceUrl.trim() && shooterName.trim() ? <details><summary>Having trouble with this link?</summary><button type="button" className="secondary smallButton" disabled={busy} onClick={parseDirectUrl}>Try another result parser</button></details> : null}
+          {linkError ? <div className="error" role="alert">{linkError}</div> : null}
+          {linkError && sourceUrl.trim() && shooterName.trim() ? <details><summary>Having trouble with this link?</summary><button type="button" className="secondary smallButton" disabled={busy} onClick={parseDirectUrl}>Try another result parser</button></details> : null}
         </section>
         <p className="small muted">Leirdue.net import is in beta. Review scores and shooter names before saving; some results may be missing.</p>
 
@@ -1267,7 +1273,7 @@ export default function LeirdueImportPage() {
         </div>
       ) : null}
 
-      {reviewableCount === 0 && !manualReviewActive && !searching && (error || success) ? (
+      {!scopeChangedSinceSearch && reviewableCount === 0 && !manualReviewActive && !searching && (error || success) ? (
         <div className="card">
           <h3>No importable results found</h3>
           <p>We did not find confirmed or possible matches for {year}. Try a direct Leirdue result list URL, check the shooter-name spelling, broaden the discipline filters, or add the result manually.</p>
