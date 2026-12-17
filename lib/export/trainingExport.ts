@@ -1,3 +1,4 @@
+import { postEvidence, verifiedProgramme, whole } from "../scoreSheets/postEvidence";
 export type OwnedExportRow = { id: string; owner_user_id: string; [key: string]: unknown };
 export type RelatedExportRow = { score_sheet_id: string; [key: string]: unknown };
 export type TrainingExportInput = {
@@ -43,9 +44,37 @@ export function buildTrainingExport(input: TrainingExportInput) {
   add("Sheet shooters", ["Shooter record ID","Score sheet ID","Shooter name","Display order","Stored score total","Created at","Updated at"], shooters.map(row => ({
     "Shooter record ID": cell(row.id), "Score sheet ID": row.score_sheet_id, "Shooter name": cell(row.shooter_name), "Display order": cell(row.display_order), "Stored score total": cell(row.total_score), "Created at": cell(row.created_at), "Updated at": cell(row.updated_at),
   })));
-  add("Sheet scores", ["Score record ID","Score sheet ID","Shooter record ID","Post number","Recorded score","Maximum score","Hit %","Created at","Updated at"], scores.map(row => ({
-    "Score record ID": cell(row.id), "Score sheet ID": row.score_sheet_id, "Shooter record ID": cell(row.shooter_id), "Post number": cell(row.post_number), "Recorded score": cell(row.score), "Maximum score": cell(row.max_score), "Hit %": percentage(row.score,row.max_score), "Created at": cell(row.created_at), "Updated at": cell(row.updated_at),
-  })));
+  const programmes = new Map(parents.map(sheet => [sheet.id, verifiedProgramme({
+    number_of_posts:sheet.number_of_posts, total_targets:sheet.total_targets,
+    targets_per_post:sheet.targets_per_post, expected_targets_by_post:sheet.expected_targets_by_post,
+  })]));
+  const postKey = (row: RelatedExportRow) => JSON.stringify([row.score_sheet_id,row.shooter_id,row.post_number]);
+  function byPost(rows: RelatedExportRow[]) {
+    const groups = new Map<string, RelatedExportRow[]>();
+    for (const row of rows) {
+      const key = postKey(row);
+      const group = groups.get(key) || [];
+      group.push(row);
+      groups.set(key,group);
+    }
+    return groups;
+  }
+  const marks = byPost(targets), totals = byPost(scores);
+  add("Sheet scores", ["Score record ID","Score sheet ID","Shooter record ID","Post number","Recorded score","Maximum score","Hit %","Created at","Updated at","Coverage","Recorded targets","Stored score"], scores.map(row => {
+    const max = whole(row.post_number) ? programmes.get(row.score_sheet_id)?.[row.post_number-1] : undefined;
+    const key = postKey(row);
+    const evidence = postEvidence(max,
+      (marks.get(key) || []).map(m => ({target_number:m.target_number, result:m.result})),
+      (totals.get(key) || []).map(t => ({score:t.score, max_score:t.max_score})));
+    const complete = evidence.status === "complete";
+    return {
+      "Score record ID": cell(row.id), "Score sheet ID": row.score_sheet_id, "Shooter record ID": cell(row.shooter_id),
+      "Post number": cell(row.post_number), "Recorded score": complete ? evidence.hits : null,
+      "Maximum score": cell(row.max_score), "Hit %": complete ? percentage(evidence.hits,max) : null,
+      "Created at": cell(row.created_at), "Updated at": cell(row.updated_at),
+      "Coverage": evidence.status, "Recorded targets": evidence.recorded || null, "Stored score": cell(row.score),
+    };
+  }));
   add("Sheet targets", ["Target record ID","Score sheet ID","Shooter record ID","Post number","Target number","Result","Created at","Updated at"], targets.map(row => ({
     "Target record ID": cell(row.id), "Score sheet ID": row.score_sheet_id, "Shooter record ID": cell(row.shooter_id), "Post number": cell(row.post_number), "Target number": cell(row.target_number), "Result": cell(row.result), "Created at": cell(row.created_at), "Updated at": cell(row.updated_at),
   })));
