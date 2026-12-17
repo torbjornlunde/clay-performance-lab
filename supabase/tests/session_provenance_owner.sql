@@ -3,7 +3,9 @@ begin;
 do $$
 declare owner_id uuid; foreign_owner uuid; own_session uuid; foreign_session uuid; changed integer;
 begin
- select user_id into owner_id from public.sessions where public.has_approved_access(user_id) limit 1;
+ select s.user_id into owner_id from public.sessions s
+   join public.user_access_profiles p on p.user_id=s.user_id
+   where p.access_status='approved' limit 1;
  select user_id into foreign_owner from public.sessions where user_id<>owner_id limit 1;
  assert owner_id is not null and foreign_owner is not null,'Two existing owners, one approved, required';
  insert into public.sessions(user_id,name,discipline,session_type,total_targets,own_score,data_origin)

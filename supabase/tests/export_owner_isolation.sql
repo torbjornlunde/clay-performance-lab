@@ -8,7 +8,9 @@ declare
   leaked boolean;
   visible_count integer;
 begin
-  select user_id into owner_id from public.sessions where public.has_approved_access(user_id) limit 1;
+  select s.user_id into owner_id from public.sessions s
+   join public.user_access_profiles p on p.user_id=s.user_id
+   where p.access_status='approved' limit 1;
   if owner_id is null then raise exception 'An approved account with a session is required for this test'; end if;
   select array_agg(id) into owned_ids from public.sessions where user_id=owner_id;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_id,'role','authenticated')::text,true);
@@ -26,7 +28,12 @@ begin
   perform set_config('request.jwt.claim.sub','',true);
   execute 'set local role anon';
   foreach relation_name in array array['sessions','misses','session_courses','session_target_definitions','session_post_targets'] loop
-    execute format('select exists(select 1 from public.%I)',relation_name) into leaked;
+    begin
+      execute format('select exists(select 1 from public.%I)',relation_name) into leaked;
+    exception when insufficient_privilege then
+      -- An anonymous caller cannot execute authenticated policy helpers.
+      continue;
+    end;
     if leaked then raise exception 'Anonymous read exposed %',relation_name; end if;
   end loop;
   execute 'reset role';
