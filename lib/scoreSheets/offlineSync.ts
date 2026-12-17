@@ -39,6 +39,7 @@ export function shouldAttemptScoreSheetReconnect(options: {
     (options.hasPendingLocalWork || options.needsServerRefresh) &&
     !options.saving &&
     !options.recoveryBlocked &&
+    options.status !== "syncing" &&
     options.status !== "conflict" &&
     options.status !== "local_save_failed",
   );
@@ -72,4 +73,10 @@ export function scoreSheetSyncFailureIsConflict(options: {
   return message.includes("revision conflict") ||
     message.includes("finalized competition score sheets are read-only") ||
     message.includes("must be reopened");
+}
+
+// Losing connectivity does not resolve an existing revision or storage error.
+export function offlineTransition(status: ScoreSheetLocalSaveStatus): ScoreSheetLocalSaveStatus {
+  if (status === "conflict" || status === "local_save_failed" || status === "syncing") return status;
+  return "offline";
 }

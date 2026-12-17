@@ -69,6 +69,7 @@
     "test:competition-result-export": "node scripts/run-competition-result-export-tests.mjs",
     "test:shooter-identity": "node scripts/run-shooter-identity-tests.mjs",
     "test:competition-result-claim": "node scripts/run-competition-result-claim-tests.mjs",
+    "test:score-sheet-reconnect": "node scripts/run-score-sheet-reconnect-tests.cjs",
     "test:score-sheet-offline": "node scripts/run-score-sheet-offline-tests.mjs",
     "test:reflection-evidence": "node scripts/run-reflection-evidence-tests.mjs",
     "test:read-rows": "node scripts/run-read-rows-tests.mjs",
@@ -98,6 +99,7 @@
     "@types/react-dom": "latest",
     "eslint": "latest",
     "eslint-config-next": "16.4.6",
+    "jsdom": "26.1.0",
     "postcss": "^8.5.23",
     "typescript": "latest"
   }

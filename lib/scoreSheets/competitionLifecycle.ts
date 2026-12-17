@@ -21,7 +21,7 @@ export function competitionFinalizeBlockReason(options: {
 }) {
   if (!options.online) return "Connect to the internet and sync this score sheet before finalizing.";
   if (options.shooterCount < 1) return "Add and save at least one shooter before finalizing.";
-  if (options.hasUnsyncedLocalDraft || ["saved_local", "offline", "syncing", "sync_failed"].includes(options.localSaveStatus)) return "Sync all local scoring changes before finalizing.";
+  if (options.hasUnsyncedLocalDraft || ["saved_local", "offline", "syncing", "sync_failed", "conflict", "local_save_failed"].includes(options.localSaveStatus)) return "Sync all local scoring changes before finalizing.";
   if (options.recoveryPrompt || options.recoveryAutosavePaused) return "Resolve the local recovery choice before finalizing.";
   if (options.saving) return "Wait for the current save to finish before finalizing.";
   if (!options.lastKnownServerUpdatedAt) return "Save and sync this score sheet before finalizing.";
