@@ -87,7 +87,7 @@ assert.match(recentRefreshMigration, /failure_reason text/, 'job health records 
 assert.match(recentRefreshMigration, /affected_scope jsonb not null default '\{\}'::jsonb/, 'job health records affected refresh scope');
 
 const leirdueSearchRoute = readFileSync('app/api/leirdue/search/route.ts', 'utf8');
-assert.match(leirdueSearchRoute, /shared\.stats\.ok && shared\.stats\.reviewableCount > 0/, 'initial shared cache only returns early when reviewable candidates exist');
+assert.match(leirdueSearchRoute, /if \(shared\.stats\.reviewableCount > 0\)/, 'initial shared cache only returns early when reviewable candidates exist');
 assert.match(leirdueSearchRoute, /Shared cache unavailable; live\/cached fallback continued\./, 'shared cache read errors continue into live/cached fallback');
 assert.match(leirdueSearchRoute, /live\/cached fallback continued/, 'empty incomplete shared cache continues into fallback search');
 const leirdueCache = readFileSync('lib/leirdue/cache.ts', 'utf8');

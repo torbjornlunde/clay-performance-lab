@@ -2,7 +2,7 @@
 
 Audit resumed: 2026-12-15. Verified starting `main` and production: `cce5304249c91d796bda34ac60f897ba5981a677` (#343). Vercel production is READY. **No v1 signoff.** Builds and mocked tests do not establish real-device, production-data or offline field readiness.
 
-## Implemented since #337
+## Baseline at the start of this audit (superseded by the gates below)
 
 | Area | Shipped evidence | Release status |
 | --- | --- | --- |
@@ -15,26 +15,26 @@ Audit resumed: 2026-12-15. Verified starting `main` and production: `cce5304249c
 
 These entries describe shipped code and previously recorded verification, not fresh passes of every gate in this audit.
 
-## Current blocking findings
+## Initial blocking findings and resolutions
 
 1. **Resolved in #344**, deployed as `03b46eed2f218ad173d34946de950d0d75854cc4` (READY verified 2026-12-15): exact Leirdue identity is checked before provenance filtering. Real comparator + batch-endpoint regressions pass for Test/Demo, corrected metadata and a mixed fresh-result batch. Original #343 review thread `PRRT_kwDOSrG5Rc7Db8vX` is resolved. No data/index changes.
 2. **Fixed and deployed in #345** as `d7b5b7dce21a285b96a5a8231d29791bf77b90c5` (READY verified 2026-12-15): local evidence refresh has no auth/network dependency; stale optional requests are cancelled/ignored; repeated cache queries are coalesced. All 62 test/safety commands, typecheck and production build passed. Production browser recheck passed: All history selects 65/62/3 and Refresh data details immediately updates the saved evidence snapshot without waiting for field enrichment.
 3. **Internal profile RPC exposure found and closed** during account/privacy audit: anonymous callers could obtain the fixture account profile through the arbitrary-user helper. Applied migration `20261215080722_restrict_internal_profile_rpc.sql` removes direct API access while preserving signup, own-profile and admin wrappers. Real-role transaction regression passed; details in `docs/access-profile-rpc-privacy.md`.
 
-## Release gates and evidence required
+## Release gates as of 2026-12-17
 
 | Gate | Required current verification | Status |
 | --- | --- | --- |
-| Signed-in Leirdue history | First and cached searches, multiple years, first import, reimport and mixed duplicate batches | Pending production-equivalent E2E |
-| Other result flows | ClayArena, manual Competition, Quick score, cross-method duplicate review, corrections, rediscovery | Pending current E2E |
-| Scorecard and miss logging | Five-post 41/50 case; corrected/unknown marks; partial vs complete logs; double misses | Automated coverage exists; current interaction checks pending |
-| Core statistics | Performance/Stats/history/export agree; Competition/Training separate; actual history excludes Test/Demo | Pending full cross-view recheck |
-| Analysis | Lab/Coach brief use corrected records, honest coverage, comparable formats and documented causes | Pending refresh fix and current E2E |
+| Signed-in Leirdue history | First and cached searches, multiple years, first import, reimport and mixed duplicate batches | First save, corrected Test reimport and mixed batch passed. Recheck repeated multi-year searches after the prefix change. |
+| Other result flows | ClayArena, manual Competition, Quick score, cross-method duplicate review, corrections, rediscovery | Live duplicate pauses verified for ClayArena, manual and Quick. Archive rediscovery verified. New-save checks still open. |
+| Scorecard and miss logging | Five-post 41/50 case; corrected/unknown marks; partial vs complete logs; double misses | OCR and transactional QA save/replay tested. Final multi-row browser workflow still open. |
+| Core statistics | Performance/Stats/history/export agree; Competition/Training separate; actual history excludes Test/Demo | 62 Competition in Performance and XLSX, 63 with retained Test in archive. Check Training provenance separately. |
+| Analysis | Lab/Coach brief use corrected records, honest coverage, comparable formats and documented causes | Lab refresh passed in production. Final Coach brief comparison pending. |
 | Mobile | 320/375/390/430 widths, touch controls, sheets, stable focus, Light/Dark | Pending current layout/interaction checks |
 | PWA/field recovery | Intended offline functions, interrupted writes, reload, reconnect, queue/conflict recovery | Pending; local-only state must never be called synced |
-| Account lifecycle | Signup, confirmation, login, expiry, reset, logout, export, privacy controls | Pending; credential/password actions require appropriate user control |
-| XLSX/privacy | Genuine OOXML, structured source fields, valid totals, large/empty/incomplete data, owner isolation | Automated coverage exists; fresh export and Numbers/Excel/Sheets field checks pending |
-| Review/deployment | Critical findings resolved, final-head checks green, production revision verified | P2 from #343 resolved by deployed #344; current audit continues |
+| Account lifecycle | Signup, confirmation, login, expiry, reset, logout, export, privacy controls | Service recovery, login, refresh and logout tested. Browser signup/confirmation and true expiry remain open. |
+| XLSX/privacy | Genuine OOXML, structured source fields, valid totals, large/empty/incomplete data, owner isolation | Production download and ExcelJS inspection passed. Native Numbers/Excel/Sheets checks pending. |
+| Review/deployment | Critical findings resolved, final-head checks green, production revision verified | Verified through #361. Check each following revision before release. |
 
 ## Scope and release decision
 
@@ -154,3 +154,14 @@ Audit found Performance counting planned scorecard programme targets as personal
 ## Canonical archive / complete history follow-up
 
 Results archive still inferred scores from partial miss logs and omitted provenance/source fields in its read projection. It also excluded imported competitions under Competition and shared the default-page truncation risk with Dashboard/Performance. The follow-up uses canonical score definitions and a shared paged, owner-scoped history reader with explicit failure/retry UI. See `docs/canonical-history-read.md`. No data migration or source repair is involved; deployment and browser checks remain required before recording this gate as passed.
+
+
+## December 17 production baseline and cache reliability
+
+Production #361 (`86f2a311ebe28f62e0e1af7ef1be0f9f72f308aa`) was READY. In a signed-in browser Performance counted 62 all-time competition results and 100% best. Competition history retained 63 entries including one explicitly excluded Test. The ClayArena entry linked to its original results and showed 159/200 with winning score 197. Dashboard defaulted to all disciplines in its one-year window. Training volume changed from 550 targets / 8 records for Compak to 1,470 / 16 for all disciplines.
+
+Reopened the 11 December workbook privately. All 65 rows matched the anonymous fixture on date, discipline, session type, total, own and winning scores. Recalculated 90.284723% across 62 competitions and the three annual baselines. Confirmed 122 miss rows including one double, 98 unknown identities and 106 unknown reasons. No private data added to the repository.
+
+Repeated 2024–26 searches sometimes took about 50 seconds and returned different candidate sets. In the inspected window, four club and four variant GETs failed with HTTP 500. Year-only scans and all-or-nothing handling made this worse. The first migration indexes source URLs and adds a trigram index. The latter helps privileged pattern searches but was not selected under the app's policies. The second migration adds an invoker-only literal prefix search with SP-GiST. Both writers store normalized lowercase keys. The variant filter and identity checks remain in place.
+
+With the approved QA role, the variant lookup returned 108, 69 and 153 raw source rows for the three years. The 2025 RPC plan returned 69 rows in 13.6 ms in one warm measurement. No anonymous execute privilege, no rows with an absent user identity, no new security advisor category. These are database checks only. A partial name read discards failed pages, keeps independent previews, strips import proof before any aggregation and allows continuation. Complete failure still falls back. Test repeated browser searches after deployment. Keep coverage unverified for older parser rows.

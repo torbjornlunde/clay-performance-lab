@@ -1,5 +1,5 @@
 import { verifiedSharedYearCoverage } from "./cacheCoverage";
-import { applySharedCacheEvidence, sharedCacheNeedsSourceRefresh, SHARED_LEIRDUE_PARSER_VERSION, sumDisjointCacheRounds } from "./cacheEvidence";
+import { applySharedCacheEvidence, unverifiedCachePreview, sharedCacheNeedsSourceRefresh, SHARED_LEIRDUE_PARSER_VERSION, sumDisjointCacheRounds } from "./cacheEvidence";
 import "server-only";
 import { createHash } from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -820,19 +820,31 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
   // every page so a fast indexed search does not silently omit older results.
   async function readNameRows(kind: "exact" | "club" | "variant", value: string) {
     return readAllSharedRows<SharedResultRow>(async (start, end) => {
-      const query = readClient.from("leirdue_shared_shooter_results").select(selectColumns)
+      // Both ingestion paths store nordicSafeNameKey. Select the literal prefix
+      // under the caller's RLS first, then apply the existing variant pattern.
+      const source = kind === "exact"
+        ? readClient.from("leirdue_shared_shooter_results")
+        : readClient.rpc("leirdue_shared_name_prefix", {
+            p_year: input.year,
+            p_prefix: kind === "club" ? value : normalizedName.split(" ")[0],
+          });
+      const query = source.select(selectColumns)
         .eq("year", input.year)
         .in("validation_status", ["valid", "needs_review", "invalid", "failed"]);
       const filtered = kind === "exact" ? query.eq("normalized_name", value)
-        : kind === "club" ? query.like("normalized_name", value)
-          : query.ilike("normalized_name", value);
-      return filtered.order("event_date", { ascending: true })
+        : kind === "variant" ? query.ilike("normalized_name", value) : query;
+      const result = await filtered.order("event_date", { ascending: true })
         .order("id", { ascending: true }).range(start, end);
+      if (result.error) return { data: null, error: result.error };
+      if (!Array.isArray(result.data)) return { data: null, error: new Error("Invalid shared result page") };
+      return { data: result.data, error: null };
     });
   }
-  const [exactResult, prefixedResult, variantResult, statusResult] = await Promise.all([
+  // A failed page invalidates that whole lookup. Separate, successfully paged
+  // lookups can still provide previews. Never expose raw upstream errors.
+  const [exact, club, variant, status] = await Promise.allSettled([
     readNameRows("exact", normalizedName),
-    readNameRows("club", `${normalizedName} %`),
+    readNameRows("club", `${normalizedName} `),
     variantPattern ? readNameRows("variant", variantPattern) : Promise.resolve({ rows: [] as SharedResultRow[], error: null }),
     supabase
       .from("leirdue_year_ingestion_status")
@@ -840,12 +852,20 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
       .eq("year", input.year)
       .maybeSingle(),
   ]);
-  const error = exactResult.error || prefixedResult.error || variantResult.error;
-  if (error) return { candidates: [] as LeirdueCandidate[], stats: emptyStats(`Shared Leirdue cache read failed: ${error.message}`) };
-  const exactRows = exactResult.rows;
-  const prefixedRows = prefixedResult.rows;
+  const failedLookups: string[] = [];
+  function readRows(result: typeof exact, kind: string) {
+    if (result.status === "fulfilled" && !result.value.error) return result.value.rows;
+    failedLookups.push(kind);
+    return [];
+  }
+  const exactRows = readRows(exact, "exact");
+  const prefixedRows = readRows(club, "club");
+  const variantRows = readRows(variant, "variant");
+  const partialNames = failedLookups.length > 0;
+  const statusResult = status.status === "fulfilled" ? status.value : null;
+  if (!statusResult || statusResult.error) failedLookups.push("year status");
+  const error = failedLookups.length ? `Shared Leirdue lookup failed: ${failedLookups.join(", ")}.` : null;
   const rowMap = new Map<string, SharedResultRow>();
-  const variantRows = variantResult.rows;
   for (const row of [...exactRows, ...prefixedRows, ...variantRows]) rowMap.set(`${row.source_url}|${row.normalized_name}|${row.score ?? ""}|${row.total_targets ?? ""}`, row);
   let ambiguousNameRowsRejected = 0;
   const acceptedNameMatchReasons: string[] = [];
@@ -874,14 +894,21 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
     const candidate = effectiveStatus === "valid" || effectiveStatus === "needs_review" ? sharedResultRowToCandidate(row, nameMatchReasons.get(row) || "no match") : null;
     return `row event=${row.event_id || "none"} liste=${row.liste_id || "none"} name=${row.original_name || row.normalized_name} normalized=${row.normalized_name} date=${row.event_date || "unknown"} title=${row.event_title || "unknown"} discipline=${row.discipline || "unknown"} effectiveDiscipline=${sharedEffectiveDiscipline(row)} raw=${row.score ?? "?"}/${row.total_targets ?? "?"} series=${Array.isArray(row.series_scores) ? row.series_scores.join("+") : "none"} storedStatus=${row.validation_status} effectiveStatus=${effectiveStatus} disciplineAccepted=${disciplineAccepted ? "yes" : "no"} semanticKey=${candidate ? sharedCandidateSemanticKey(candidate, normalizedName) : "not-reviewable"} rejection=${rejection}`;
   });
-  const candidatesBeforeSemanticDeduplication = reviewableRows.map((row) => sharedResultRowToCandidate(row, nameMatchReasons.get(row) || "no match"));
+  const candidatesBeforeSemanticDeduplication = reviewableRows.map((row) => {
+    const candidate = sharedResultRowToCandidate(row, nameMatchReasons.get(row) || "no match");
+    // A missing list might contradict this result or supply another day.
+    // Remove proof before grouping so an incomplete lookup cannot sum days.
+    return partialNames && !candidate.sourceRefreshRequired
+      ? unverifiedCachePreview(candidate, "Partial name search. Refresh the original source before importing.", "Incomplete shared name search.")
+      : candidate;
+  });
   const deduped = dedupeSharedCandidatesSemantically(candidatesBeforeSemanticDeduplication, normalizedName);
   const candidates = deduped.candidates;
   const reviewableCount = candidates.filter((candidate) => candidate.category !== "control" && candidate.ownScore !== null && (candidate.totalTargets !== null || candidate.sourceRefreshRequired)).length;
-  const coverageStatus = statusResult.error ? "unknown" : statusResult.data
+  const coverageStatus = error || !statusResult ? "unknown" : statusResult.data
     ? verifiedSharedYearCoverage(statusResult.data, rows.some(sharedCacheNeedsSourceRefresh)) : "not_started";
   return {
     candidates,
-    stats: { ok: true, error: statusResult.error ? `Shared Leirdue ingestion status read failed: ${statusResult.error.message}` : null, queryDurationMs: Date.now() - started, rowsFound: reviewableRows.length, totalRows: rows.length, validCount, needsReviewCount, invalidCount, failedCount, reviewableCount, ignoredInvalidCount, exactNameRowsFound: exactRows.length, clubSuffixedRowsFound: prefixedRows.length, ambiguousNameRowsRejected, rowsBeforeSemanticDeduplication: candidatesBeforeSemanticDeduplication.length, canonicalCandidatesAfterSemanticDeduplication: candidates.length, duplicateSourceListsHidden: deduped.hidden, acceptedNameMatchReasons, semanticEventGroupDiagnostics: [...rowStageDiagnostics, ...deduped.diagnostics], coverageStatus, indexingComplete: coverageStatus === "complete", liveCrawlStarted: false as const },
+    stats: { ok: !error, error, queryDurationMs: Date.now() - started, rowsFound: reviewableRows.length, totalRows: rows.length, validCount, needsReviewCount, invalidCount, failedCount, reviewableCount, ignoredInvalidCount, exactNameRowsFound: exactRows.length, clubSuffixedRowsFound: prefixedRows.length, ambiguousNameRowsRejected, rowsBeforeSemanticDeduplication: candidatesBeforeSemanticDeduplication.length, canonicalCandidatesAfterSemanticDeduplication: candidates.length, duplicateSourceListsHidden: deduped.hidden, acceptedNameMatchReasons, semanticEventGroupDiagnostics: [...rowStageDiagnostics, ...deduped.diagnostics], coverageStatus, indexingComplete: coverageStatus === "complete", liveCrawlStarted: false as const },
   };
 }

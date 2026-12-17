@@ -104,8 +104,22 @@ try {
   assert.ok(!manual.calls.some(call => call.name === 'shared'), 'direct links bypass the shared index');
   assert.equal(manual.calls.find(call => call.name === 'live').args[0].sourceUrl, trap.leirdueUrl);
 
+  const partial = sharedResult([{...trap,sourceRefreshRequired:true,totalTargets:null,category:'review',importRecommended:false}],false);
+  partial.stats.ok=false;
+  partial.stats.error='Shared Leirdue lookup failed: club.';
+  const degraded=setup({shared:partial});
+  const previews=await (await degraded.post({})).json();
+  assert.deepEqual(degraded.calls.map(c=>c.name),['shared'],'usable previews avoid an automatic live crawl');
+  assert.equal(previews.candidates[0].sourceRefreshRequired,true);
+  assert.ok(previews.continuationToken);
+  assert.equal(previews.debug.cacheDiagnostics.cacheScopeComplete,false);
+  assert.equal(previews.debug.cacheDiagnostics.cacheReadOk,false);
+  assert.deepEqual(previews.debug.cacheDiagnostics.cacheReadErrors,[partial.stats.error]);
+
   const unavailable = setup({ shared: { ...sharedResult([]), stats: { ...sharedResult([]).stats, ok: false, error: 'Unavailable' } } });
-  assert.equal((await unavailable.post({ disciplines: [] })).status, 200, 'cache failures retain the live fallback');
+  const fallback=await unavailable.post({disciplines:[]});
+  assert.equal(fallback.status,200,'cache failures retain the live fallback');
+  assert.deepEqual((await fallback.json()).debug.cacheDiagnostics.cacheReadErrors,['Unavailable']);
   assert.ok(unavailable.calls.some(call => call.name === 'live'));
 
   for (const body of [{ shooterName: '' }, { year: 1800 }, { year: 'invalid' }]) {
