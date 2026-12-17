@@ -11,3 +11,11 @@ Very long notes/snapshots are preserved in Long text parts linked by worksheet, 
 Tests cover actual workbook cell values/types, unknown vs zero, international text, long-text reconstruction, foreign/orphan filtering, 501-row pagination, 101-parent batching, ownership predicates and failed/unauthenticated exports. A live ordinary QA API export read the retained isolated sheet and produced 12 valid XLSX sheets with five post scores, 50 target marks, one receipt and the current corrected total 40; no foreign Session data was included.
 
 No migration or existing-data changes. This remains a shooting/training export with explicitly owned score sheets; it does not claim a full private-notes/equipment account backup or native Apple Numbers field verification. What's new v20.12.26. Social: future reliability roundup candidate only, no publishing.
+
+## Post-level evidence (v24.12.26)
+
+A production aggregate check found 176 of 378 score rows had zero and no individual marks. Zero is also used to initialize a post. The previous percentage formula reported 0% for all of them, and treated a partially filled post as finished.
+
+Performance volume and export now use the same programme and post evidence checks. On Sheet scores, Stored score retains the raw value. Coverage identifies complete, blank, partial and invalid posts. Recorded targets reports a known minimum when present. Recorded score and Hit % are filled only for a consistent complete post, including an explicitly recorded all-miss post. Valid positive legacy totals with matching programme lengths remain supported. A stale total never fills gaps in individual marks. No underlying scores were changed.
+
+ExcelJS round-trip coverage includes all-miss, blank, positive legacy, partial, contradictory and missing-programme cases. Existing foreign-relation filtering precedes any per-post grouping. The change is suitable for a future data-quality roundup after production verification.
