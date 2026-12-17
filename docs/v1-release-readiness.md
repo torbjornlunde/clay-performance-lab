@@ -169,3 +169,11 @@ With the approved QA role, the variant lookup returned 108, 69 and 153 raw sourc
 ### Production API projection follow-up
 
 #362 deployed READY at `ab0ad9721b985a9fcd1377a4e15e8b095031a347`. The first 2026 browser check returned only one reviewable preview. Both prefix calls failed with HTTP 400. PostgreSQL reported 42703 at the outer order on id. PostgREST projected the selected RPC columns before applying the year filter and stable sort. Include both id and year explicitly. The cache test now rejects missing projected filter/order columns. The role-level SQL test compares the actual prefix route with an independent full-table reference and checks pending/revoked/anonymous denial. The old unindexed RLS pattern scan timed out during that test, so it remains only on the privileged reference side. Repeat browser checks before closing this gate.
+
+### December 17 continuation and access checks
+
+The projection fix #363 deployed READY at `e8b31323e1fdd9feca7b0f29dfe00f624a0dab55`. All four prefix API requests returned 200 for the first two signed-in searches. The UI showed 32 reviewable 2026 results and 16 for 2025, then started another request on its own in both cases. A 750 ms effect submitted continuation as an explicit click and could repeat after failures. The old 20-second client timeout was also shorter than the 25-second initial crawl budget.
+
+Year search now issues one batch per explicit action. Review stays stable while idle. Year/name/preference changes hide earlier candidates and continuation until settings are restored or a new search starts. A pasted link no longer overrides year search. The browser request ceiling accommodates crawl plus persistence. A failed or expired request does not schedule a retry. A failed save releases the controls and prompts a Results check before retrying. Recheck in production before treating the repeated-search gate as closed.
+
+#364 deployed READY at `24463556f60309d78f79baccf72f95d195ce9c89`. Access predicates are caller-bound. Real-role transaction checks passed for access status, profile wrappers, privileged identity, export isolation, session provenance and the revised shared cache request. #365 deployed READY at `1dd1d9d6ec497c711ca19c273f7f64015aa60ea1` with post-level XLSX and Performance reconciliation. Native spreadsheet clients and physical phone testing remain open.
