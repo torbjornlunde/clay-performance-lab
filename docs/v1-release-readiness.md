@@ -25,16 +25,16 @@ These entries describe shipped code and previously recorded verification, not fr
 
 | Gate | Required current verification | Status |
 | --- | --- | --- |
-| Signed-in Leirdue history | First and cached searches, multiple years, first import, reimport and mixed duplicate batches | First save, corrected Test reimport and mixed batch passed. Recheck repeated multi-year searches after the prefix change. |
+| Signed-in Leirdue history | First and cached searches, multiple years, first import, reimport and mixed duplicate batches | First save, corrected Test reimport and mixed batch passed. Repeated 2024–26 previews and one explicit continuation passed. Historical completeness remains unverified. |
 | Other result flows | ClayArena, manual Competition, Quick score, cross-method duplicate review, corrections, rediscovery | Live duplicate pauses verified for ClayArena, manual and Quick. Archive rediscovery verified. New-save checks still open. |
 | Scorecard and miss logging | Five-post 41/50 case; corrected/unknown marks; partial vs complete logs; double misses | OCR and transactional QA save/replay tested. Final multi-row browser workflow still open. |
 | Core statistics | Performance/Stats/history/export agree; Competition/Training separate; actual history excludes Test/Demo | 62 Competition in Performance and XLSX, 63 with retained Test in archive. Check Training provenance separately. |
-| Analysis | Lab/Coach brief use corrected records, honest coverage, comparable formats and documented causes | Lab refresh passed in production. Final Coach brief comparison pending. |
+| Analysis | Lab/Coach brief use corrected records, honest coverage, comparable formats and documented causes | Lab refresh passed in production. Coach brief counts and limited coverage verified across all three years. |
 | Mobile | 320/375/390/430 widths, touch controls, sheets, stable focus, Light/Dark | Pending current layout/interaction checks |
 | PWA/field recovery | Intended offline functions, interrupted writes, reload, reconnect, queue/conflict recovery | Pending; local-only state must never be called synced |
 | Account lifecycle | Signup, confirmation, login, expiry, reset, logout, export, privacy controls | Service recovery, login, refresh and logout tested. Browser signup/confirmation and true expiry remain open. |
 | XLSX/privacy | Genuine OOXML, structured source fields, valid totals, large/empty/incomplete data, owner isolation | Production download and ExcelJS inspection passed. Native Numbers/Excel/Sheets checks pending. |
-| Review/deployment | Critical findings resolved, final-head checks green, production revision verified | Verified through #361. Check each following revision before release. |
+| Review/deployment | Critical findings resolved, final-head checks green, production revision verified | Verified through #366. Check each following revision before release. |
 
 ## Scope and release decision
 
@@ -177,3 +177,17 @@ The projection fix #363 deployed READY at `e8b31323e1fdd9feca7b0f29dfe00f624a0da
 Year search now issues one batch per explicit action. Review stays stable while idle. Year/name/preference changes hide earlier candidates and continuation until settings are restored or a new search starts. A pasted link no longer overrides year search. The browser request ceiling accommodates crawl plus persistence. A failed or expired request does not schedule a retry. A failed save releases the controls and prompts a Results check before retrying. Recheck in production before treating the repeated-search gate as closed.
 
 #364 deployed READY at `24463556f60309d78f79baccf72f95d195ce9c89`. Access predicates are caller-bound. Real-role transaction checks passed for access status, profile wrappers, privileged identity, export isolation, session provenance and the revised shared cache request. #365 deployed READY at `1dd1d9d6ec497c711ca19c273f7f64015aa60ea1` with post-level XLSX and Performance reconciliation. Native spreadsheet clients and physical phone testing remain open.
+
+### December 17 production workbook and Coach brief
+
+On #365, the Menu export opened with ExcelJS as 12 worksheets. Of 373 post rows, 197 had complete evidence with numeric hit fractions equal to recorded hits divided by expected targets. The remaining 176 had no final score or percentage. The summary matched the 65-session baseline including 62 competitions, three detailed Training sessions, 90.284723% average performance relative to winners and 100% best. This verifies workbook contents, not native spreadsheet rendering.
+
+A deterministic Coach brief preview starting January 2024 showed 65 sessions, 62 competitions, three training sessions, 122 miss entries representing 123 clays, and limited evidence. Only two sessions qualified for target-specific rates. A broad category is not a specific technical cause. No report was sent or shared.
+
+### Migration history reconciliation
+
+The three 17 December SQL files use the versions assigned on application by Supabase. Each statement block matched its repository file byte for byte before renaming. No SQL was reapplied, no history rows were edited and no user records were changed by the reconciliation.
+
+### December 17 production search after #366
+
+Production READY at `a1fbce95e6f53596da91e4bc6851d10f63c711d8`. In six signed-in searches, each year returned the same review count and the same compared source links and winner lines on both attempts. The two searches per year returned 32 previews for 2026, 16 for 2025 and 14 for 2024. Time from click to available search control was roughly 3.3–4.7 seconds. Previous results and continuation disappeared after changing year. One explicit continuation in 2024 brought the review count to 23, reported additional lists and paused again. No results were saved. Preview counts do not establish full source coverage or eligibility for automatic import.
