@@ -51,7 +51,7 @@ assert.equal(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, onl
 assert.ok(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, hasUnsyncedLocalDraft: true }), "Competition cannot finalize before local work is synced");
 
 const editor = readFileSync("app/components/scoreSheets/ScoreSheetEditor.tsx", "utf8");
-assert.match(editor, /ownerUserId:\s*ownerUserIdRef\.current/, "offline snapshots are bound to the current user");
+assert.match(editor, /ownerUserId:\s*owner,/, "offline snapshots are bound to the current user");
 assert.match(editor, /restoreOfflineSnapshot\(cachedDraft,[\s\S]*setLocalDraftLoaded\(true\)/, "reload can hydrate the editor from the device snapshot");
 assert.match(editor, /document\.addEventListener\("visibilitychange", handleVisibilityChange\)/, "foreground return attempts reconnect sync");
 assert.match(editor, /setLocalSaveStatus\("conflict"\)/, "stale revisions have a distinct conflict state");

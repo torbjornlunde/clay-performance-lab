@@ -102,3 +102,40 @@ for (const proof of ['cross-user sheet insert allowed', 'cross-user sheet update
 
 execSync('rm -rf .shared-score-sheet-test-build');
 console.log('Shared score-sheet core tests passed.');
+
+// Same browser, two accounts, both list and editor paths. Legacy snapshots
+// are reusable only by a known owner and no other account can remove them.
+for (const kind of ['training','competition']) {
+  const id='new:pending';
+  const raw=(ownerUserId, other={})=>JSON.stringify({version:1, sheetId:id, ownerUserId, sessionType:kind, synced:false, ...other});
+  const oldKey=drafts.scoreSheetDraftKey(kind,id);
+  storage.setItem(oldKey,raw('A'));
+  storage.setItem(kind+'_score_sheet_new_local_draft_id','pending');
+  assert.equal(drafts.getNewDraftId(storage,kind,'A'),'pending');
+  assert.notEqual(drafts.getNewDraftId(storage,kind,'B'),'pending');
+  assert.equal(drafts.readOwnedDraft(storage,kind,id,'B'),null);
+  assert.equal(drafts.readOwnedDraft(storage,kind,id,'A').key,oldKey);
+  assert.equal(drafts.draftWriteKey(storage,kind,id,'A'),oldKey);
+  const otherKey=drafts.draftWriteKey(storage,kind,id,'B');
+  assert.notEqual(otherKey,oldKey);
+  storage.setItem(otherKey,raw('B'));
+  assert.equal(drafts.readOwnedDraft(storage,kind,id,'B').raw,raw('B'));
+  drafts.removeOwnedDraft(storage,kind,id,'B');
+  assert.equal(storage.getItem(oldKey),raw('A'));
+  assert.equal(drafts.getNewDraftId(storage,kind,'A'),'pending');
+  for(const invalid of [raw(null),raw(undefined),raw('A',{sheetId:'different'}),raw('A',{sessionType:'bad'}),'broken']){
+    storage.setItem(oldKey,invalid);
+    assert.equal(drafts.readOwnedDraft(storage,kind,id,'A'),null);
+    assert.notEqual(drafts.getNewDraftId(storage,kind,'A'),'pending');
+    drafts.removeOwnedDraft(storage,kind,id,'A');
+    assert.equal(storage.getItem(oldKey),invalid);
+  }
+  assert.throws(()=>drafts.getNewDraftId(storage,kind,''));
+  assert.throws(()=>drafts.draftWriteKey(storage,kind,id,''));
+}
+assert.equal(drafts.isOwnedDraft(JSON.stringify({version:1,sheetId:'x',scoreSheetId:'y',ownerUserId:'A',sessionType:'shared_training'}),'training','x','A'),false);
+const oldest=drafts.legacyTrainingDraftKey('first');
+storage.setItem(oldest,JSON.stringify({version:1,sheetId:'first',ownerUserId:'A'}));
+assert.equal(drafts.readOwnedDraft(storage,'training','first','A').key,oldest);
+assert.equal(drafts.readOwnedDraft(storage,'training','first','B'),null);
+console.log('Shared-device draft ownership and legacy recovery passed.');

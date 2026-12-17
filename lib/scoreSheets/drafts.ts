@@ -47,6 +47,10 @@ export function migrateLegacyTrainingDraft<T>(storage: Pick<Storage, "getItem" |
 export const COMPETITION_DRAFT_PREFIX = "score_sheet_draft:competition:";
 
 export type StoredScoreSheetDraftState = {
+  version?: unknown;
+  ownerUserId?: unknown;
+  sheetId?: unknown;
+  scoreSheetId?: unknown;
   sessionType?: unknown;
   synced?: unknown;
   dirty?: unknown;
@@ -84,4 +88,55 @@ export function shouldAgeOutSyncedDraft(key: string, raw: string | null, now: nu
   if (storedKind && (keyKind === "competition" ? storedKind !== "competition" : !isTrainingScoreSheetKind(storedKind))) return false;
   const updatedAt = Date.parse(draft.updatedAt);
   return Number.isFinite(updatedAt) && now - updatedAt > maxAgeMs;
+}
+
+// The browser can be shared by multiple accounts. An unbound legacy copy
+// stays on the device, but cannot be displayed or adopted by a later login.
+type DraftStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function newDraftPointer(kind: ScoreSheetKind, owner: string) {
+  return `${kind}_score_sheet_new_local_draft_id:${owner}`;
+}
+
+export function ownedDraftKey(kind: ScoreSheetKind, sheetId: string, owner: string) {
+  return `${scoreSheetDraftKey(kind, sheetId)}:owner:${owner}`;
+}
+
+export function isOwnedDraft(raw: string | null, kind: ScoreSheetKind, sheetId: string, owner: string) {
+  const draft = parseStoredScoreSheetDraft(raw);
+  if (!owner || !sheetId || !draft || draft.ownerUserId !== owner || draft.sheetId !== sheetId || draft.version !== 1) return false;
+  if (!sheetId.startsWith("new:") && draft.scoreSheetId && draft.scoreSheetId !== sheetId) return false;
+  return kind === "competition" ? draft.sessionType === "competition" : canRestoreDraftInTraining(draft.sessionType);
+}
+
+export function readOwnedDraft(storage: DraftStore, kind: ScoreSheetKind, id: string, owner: string) {
+  for (const key of [ownedDraftKey(kind, id, owner), ...scoreSheetDraftLookupKeys(kind, id)]) {
+    const raw = storage.getItem(key);
+    if (raw !== null && isOwnedDraft(raw, kind, id, owner)) return { key, raw };
+  }
+  return null;
+}
+
+export function removeOwnedDraft(storage: DraftStore, kind: ScoreSheetKind, id: string, owner: string) {
+  for (const key of [ownedDraftKey(kind, id, owner), ...scoreSheetDraftLookupKeys(kind, id)]) {
+    if (isOwnedDraft(storage.getItem(key), kind, id, owner)) storage.removeItem(key);
+  }
+}
+
+export function getNewDraftId(storage: DraftStore, kind: ScoreSheetKind, owner: string) {
+  if (!owner) throw new Error("A signed-in account is required for score sheet recovery.");
+  const pointer = newDraftPointer(kind, owner);
+  const current = storage.getItem(pointer);
+  if (current && readOwnedDraft(storage, kind, `new:${current}`, owner)) return current;
+  const old = storage.getItem(`${kind}_score_sheet_new_local_draft_id`);
+  const next = old && readOwnedDraft(storage, kind, `new:${old}`, owner) ? old : crypto.randomUUID();
+  storage.setItem(pointer, next);
+  return next;
+}
+
+// Keep an existing, verified slot for the same account. This avoids a
+// second stale legacy copy resurfacing when a newer synced copy expires.
+export function draftWriteKey(storage: DraftStore, kind: ScoreSheetKind, id: string, owner: string) {
+  if (!owner) throw new Error("Cannot save a draft without an account.");
+  return readOwnedDraft(storage, kind, id, owner)?.key ?? ownedDraftKey(kind, id, owner);
 }
