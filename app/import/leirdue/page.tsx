@@ -13,9 +13,9 @@ import { applyReviewedValue, candidateRenderIdentity, candidateSourceIdentity, c
 import { requestLeirdueDuplicateCheck } from "@/lib/leirdue/duplicateCheck";
 
 const DEFAULT_DISCIPLINES = [COMPAK_SPORTING, KOMPAKT_LEIRDUESTI, LEIRDUESTI, "Sporting"];
-const BATCH_TIMEOUT_MS = 20_000;
-const AUTO_CONTINUATION_DELAY_MS = 750;
-const MAX_AUTO_CONTINUATION_FAILURES = 2;
+// The initial/restart crawler alone has a 25s budget. Allow for authenticated
+// reads and progress persistence too. Never schedule another request on failure.
+const BATCH_TIMEOUT_MS = 60_000;
 
 type EditableCandidate = LeirdueCandidate & { selected: boolean; localId: string; editorOpen?: boolean; duplicateNeedsRecheck?: boolean; saveStatus?: "saved" | "duplicate" | "error"; saveMessage?: string };
 type CandidatePipelineDiagnostics = {
@@ -406,8 +406,8 @@ function autoSearchCompleteMessage(visibleCount: number) {
   return `Search complete. Found ${likelyResultsLabel(visibleCount)}. Please review the list before saving.`;
 }
 
-function searchCounterMessage(scannedListCount: number, foundCount: number, autoContinuing = false) {
-  return `Searching Leirdue.net… ${scannedListCount} result lists checked — ${foundCount} reviewable results found so far${autoContinuing ? " — continuing automatically" : ""}`;
+function searchCounterMessage(scannedListCount: number, foundCount: number) {
+  return `Searching Leirdue.net… ${scannedListCount} result lists checked — ${foundCount} reviewable results found so far`;
 }
 
 function formatDate(date: string | null) {
@@ -630,6 +630,7 @@ export default function LeirdueImportPage() {
   const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [linkError, setLinkError] = useState("");
   const [success, setSuccess] = useState("");
   const [debug, setDebug] = useState<LeirdueSearchDebug | null>(null);
   const [manualListChoices, setManualListChoices] = useState<ManualListChoice[]>([]);
@@ -637,7 +638,6 @@ export default function LeirdueImportPage() {
   const [searchProgress, setSearchProgress] = useState(0);
   const [searchStatus, setSearchStatus] = useState("");
   const [searchCounterText, setSearchCounterText] = useState("");
-  const [isAutoContinuingLeirdue, setIsAutoContinuingLeirdue] = useState(false);
   const [leirdueBatchNumber, setLeirdueBatchNumber] = useState(0);
   const [leirdueVisibleCandidatesCount, setLeirdueVisibleCandidatesCount] = useState(0);
   const [leirdueTotalListeIdScanned, setLeirdueTotalListeIdScanned] = useState(0);
@@ -649,7 +649,6 @@ export default function LeirdueImportPage() {
   const [progressScopeKey, setProgressScopeKey] = useState("");
   const continuationRequestInFlightRef = useRef(false);
   const progressHighByScopeRef = useRef(new Map<string, number>());
-  const continuationFailuresByScopeRef = useRef(new Map<string, number>());
 
   useEffect(() => {
     const sharedUrl = new URLSearchParams(window.location.search).get("url");
@@ -676,7 +675,10 @@ export default function LeirdueImportPage() {
       if (preferredDisciplines.length > 0) setDisciplines(preferredDisciplines);
       setProfileReady(true);
     }
-    loadShooterName();
+    void loadShooterName().catch(() => {
+      setError("Profile lookup failed. Enter your shooter name to search.");
+      setProfileReady(true);
+    });
   }, []);
 
   const groupedCandidates = useMemo(() => candidateReviewCounts(candidates, disciplines), [candidates, disciplines]);
@@ -692,19 +694,18 @@ export default function LeirdueImportPage() {
   const selectedCount = candidates.filter((candidate) => candidate.selected && visibleImportCandidate(candidate) && canSelectCandidate(candidate) && (candidate.duplicateStatus !== "possible" || candidate.allowDuplicateSave)).length;
   const currentSearchScopeKey = useMemo(() => leirdueUiScopeKey(shooterName, year, disciplines), [shooterName, year, disciplines]);
 
-  useEffect(() => {
-    setProgressScopeKey((previous) => {
-      if (!previous) return currentSearchScopeKey;
-      if (previous !== currentSearchScopeKey) {
-        setSearchProgress(0);
-        setSearchStatus("");
-        setSearchCounterText("");
-        setContinuationToken(null);
-        return currentSearchScopeKey;
-      }
-      return previous;
-    });
-  }, [currentSearchScopeKey]);
+  // An edited search must never continue or save the previous scope. Keep
+  // unsaved review edits available if the shooter switches back.
+  const scopeChangedSinceSearch = Boolean(progressScopeKey && progressScopeKey !== currentSearchScopeKey);
+  const busy = searching || saving || checkingDuplicates;
+  function startLinkReview() {
+    setProgressScopeKey("");
+    setContinuationToken(null);
+    setSearchStatus("");
+    setSearchCounterText("");
+    setDebug(null);
+    if (progressScopeKey) setCandidates([]);
+  }
 
   function toggleDiscipline(discipline: string) {
     setDisciplines((current) => (current.includes(discipline) ? current.filter((item) => item !== discipline) : [...current, discipline]));
@@ -760,21 +761,24 @@ export default function LeirdueImportPage() {
   async function setReviewedCandidates(candidateList: EditableCandidate[]) {
     const matched = applyShooterMatching(candidateList);
     const duplicateCheck = await checkDuplicatesFor(matched);
+    if (!duplicateCheck.ok) setError(duplicateCheck.error);
     const reviewed = sortCandidatesForReview(duplicateCheck.candidates);
     setCandidates(reviewed);
     return reviewed;
   }
 
   async function parseDirectUrl() {
+    if (busy) return;
     setError("");
+    setLinkError("");
     setSuccess("");
     setManualListChoices([]);
     if (!sourceUrl.trim()) {
-      setError("Paste a Leirdue.net result URL first.");
+      setLinkError("Paste a Leirdue.net result URL first.");
       return;
     }
     if (!shooterName.trim()) {
-      setError("Enter the shooter name to find in the Leirdue result list.");
+      setLinkError("Enter the shooter name to find in the Leirdue result list.");
       return;
     }
     setSearching(true);
@@ -786,7 +790,7 @@ export default function LeirdueImportPage() {
       });
       const data = (await response.json()) as DirectParseResponse;
       if (!response.ok || !data.candidate) {
-        setError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
+        setLinkError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
         setDebug(null);
         return;
       }
@@ -794,23 +798,26 @@ export default function LeirdueImportPage() {
         ...data.candidate,
         warnings: Array.from(new Set([...(data.candidate.warnings || []), ...data.parserNotes.filter((note) => /Could not|uncertain|review|Unsupported/i.test(note))])),
       }, candidates.length);
-      await setReviewedCandidates(mergeCandidates(candidates, [candidate]));
+      startLinkReview();
+      await setReviewedCandidates(mergeCandidates(progressScopeKey ? [] : candidates, [candidate]));
       setSuccess("Parsed one Leirdue result. Review the fields and duplicate status before saving.");
     } catch {
-      setError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
+      setLinkError("Could not import this Leirdue.net result. Try pasting a direct result list URL or save the result manually.");
     } finally {
       setSearching(false);
     }
   }
 
   async function fetchManualLink(link = sourceUrl) {
+    if (busy) return;
     setError("");
+    setLinkError("");
     setSuccess("");
     setSavedImport(null);
     setManualListChoices([]);
     setManualReviewActive(false);
     if (!link.trim()) {
-      setError("Please paste a valid Leirdue.net result or event link.");
+      setLinkError("Please paste a valid Leirdue.net result or event link.");
       return;
     }
     setSearching(true);
@@ -824,11 +831,12 @@ export default function LeirdueImportPage() {
       });
       const data = (await response.json()) as LinkParseResponse;
       if (!response.ok || !data.ok) {
-        setError(data.error || "We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
+        setLinkError(data.error || "We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
         return;
       }
       if (data.listChoices.length > 0 && data.candidates.length === 0) {
         setSuccess(`This event has ${data.listChoices.length} result list${data.listChoices.length === 1 ? "" : "s"}. Open one and paste that result-list URL.`);
+        startLinkReview();
         setManualListChoices(data.listChoices);
         setCandidates([]);
         setDebug(null);
@@ -840,11 +848,12 @@ export default function LeirdueImportPage() {
         shooterMatchStatus: shooterName.trim() ? candidate.shooterMatchStatus : null,
         warnings: Array.from(new Set([...(candidate.warnings || []), "Manual link import: select the correct shooter row before saving."])),
       }));
-      await setReviewedCandidates(mergeCandidates(candidates, parsedCandidates));
+      startLinkReview();
+      await setReviewedCandidates(mergeCandidates(progressScopeKey ? [] : candidates, parsedCandidates));
       setManualReviewActive(true);
       setSuccess(`Found ${data.candidates.length} result row${data.candidates.length === 1 ? "" : "s"}. Select your result below.`);
     } catch {
-      setError("We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
+      setLinkError("We could not find a clear result from this link. Check that the link points to a Leirdue.net result page, or try another result list from the same event.");
     } finally {
       setSearching(false);
       setSearchStatus("");
@@ -878,7 +887,7 @@ export default function LeirdueImportPage() {
           "Content-Type": "application/json",
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
-        body: JSON.stringify({ shooterName, year: Number(year), disciplines, continuationToken: token, sourceUrl: sourceUrl.trim() || null, requestMode: mode, explicitContinue, buttonAction: explicitContinue ? "continue" : "search" }),
+        body: JSON.stringify({ shooterName, year: Number(year), disciplines, continuationToken: token, sourceUrl: null, requestMode: mode, explicitContinue, buttonAction: explicitContinue ? "continue" : "search" }),
         signal: controller.signal,
       });
       const data = (await response.json()) as SearchResponse;
@@ -888,9 +897,9 @@ export default function LeirdueImportPage() {
     }
   }
 
-  async function runAutoSearch(startToken: string | null, reset: boolean) {
-    if (searching || continuationRequestInFlightRef.current) return;
-    if (reset) void recordAnalyticsEvent(supabase, "leirdue_search_started", { route: "/import/leirdue", feature: "leirdue_import", metadata: { year: Number(year), hasSourceUrl: Boolean(sourceUrl.trim()), selectedCount: disciplines.length } });
+  async function runSearchBatch(startToken: string | null, reset: boolean) {
+    if (!profileReady || busy || continuationRequestInFlightRef.current || (!reset && scopeChangedSinceSearch)) return;
+    if (reset) void recordAnalyticsEvent(supabase, "leirdue_search_started", { route: "/import/leirdue", feature: "leirdue_import", metadata: { year: Number(year), hasSourceUrl: false, selectedCount: disciplines.length } });
     continuationRequestInFlightRef.current = true;
     const activeScopeKey = currentSearchScopeKey;
     const scopeChanged = progressScopeKey !== activeScopeKey;
@@ -900,13 +909,15 @@ export default function LeirdueImportPage() {
     }
 
     setError("");
+    setLinkError("");
     setSuccess("");
     setSearching(true);
     setSearchProgress(reset || scopeChanged ? 0 : Math.max(progressHighByScopeRef.current.get(activeScopeKey) || 0, 15));
     setSearchStatus(reset ? "Loading shared cached results..." : "Continuing with one short batch...");
     setSearchCounterText("");
-    setIsAutoContinuingLeirdue(Boolean(startToken));
     if (reset) {
+      setSavedImport(null);
+      setManualListChoices([]);
       setLeirdueBatchNumber(0);
       setLeirdueVisibleCandidatesCount(0);
       setLeirdueTotalListeIdScanned(0);
@@ -939,6 +950,7 @@ export default function LeirdueImportPage() {
       setDebug(responseDebug);
 
       if (!response.ok) {
+        setSearchStatus("Search paused");
         setError(data.error || "Could not fetch Leirdue results right now.");
         setContinuationToken(response.status === 401 ? null : startToken);
         return;
@@ -999,7 +1011,6 @@ export default function LeirdueImportPage() {
         setSearchStatus("Search complete");
         setSuccess(reviewedCounts.reviewableCount === 0 && reset ? "No matching results found for this name and year. Check the name, try a direct Leirdue.net result link, or add the result manually." : `Found ${reviewedCounts.reviewableCount} result${reviewedCounts.reviewableCount === 1 ? "" : "s"} to review.`);
       } else if (shouldContinue) {
-        continuationFailuresByScopeRef.current.set(activeScopeKey, 0);
         setSearchStatus("More Leirdue.net work remains. Use Continue search to run another short batch.");
         setSuccess(`${reviewedCounts.reviewableCount} cached or found reviewable result${reviewedCounts.reviewableCount === 1 ? "" : "s"} loaded. More results may still be available.`);
       } else if (provenComplete) {
@@ -1011,7 +1022,7 @@ export default function LeirdueImportPage() {
       }
       if (reset) void recordAnalyticsEvent(supabase, "leirdue_search_completed", { route: "/import/leirdue", feature: "leirdue_import", metadata: { candidateCount: reviewedCounts.reviewableCount, completed: !shouldContinue } });
     } catch (requestError) {
-      continuationFailuresByScopeRef.current.set(activeScopeKey, (continuationFailuresByScopeRef.current.get(activeScopeKey) || 0) + 1);
+      setSearchStatus("Search paused");
       if (requestError instanceof DOMException && requestError.name === "AbortError") {
         const visibleCount = visibleCandidateCount(currentCandidates);
         if (visibleCount > 0) setSuccess(autoSearchIncompleteMessage(visibleCount, "request timeout"));
@@ -1025,8 +1036,6 @@ export default function LeirdueImportPage() {
     } finally {
       continuationRequestInFlightRef.current = false;
       setSearching(false);
-      setIsAutoContinuingLeirdue(false);
-      setSearchProgress((progress) => progress);
     }
   }
 
@@ -1034,30 +1043,28 @@ export default function LeirdueImportPage() {
     event?.preventDefault();
     event?.stopPropagation();
     if (!continuationToken) return;
-    await runAutoSearch(continuationToken, false);
+    await runSearchBatch(continuationToken, false);
   }
-
-  useEffect(() => {
-    if (!continuationToken || searching || continuationRequestInFlightRef.current) return;
-    const failures = continuationFailuresByScopeRef.current.get(currentSearchScopeKey) || 0;
-    if (failures >= MAX_AUTO_CONTINUATION_FAILURES) return;
-    const scheduledScope = currentSearchScopeKey;
-    const scheduledToken = continuationToken;
-    const timer = window.setTimeout(() => {
-      if (scheduledScope !== leirdueUiScopeKey(shooterName, year, disciplines)) return;
-      if (continuationRequestInFlightRef.current) return;
-      void runAutoSearch(scheduledToken, false);
-    }, AUTO_CONTINUATION_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [continuationToken, searching, currentSearchScopeKey, shooterName, year, disciplines]);
 
   async function search(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await runAutoSearch(null, true);
+    await runSearchBatch(null, true);
   }
 
   async function saveSelected() {
+    if (busy || scopeChangedSinceSearch) return;
+    try {
+      await saveReviewedBatch();
+    } catch {
+      setError("Import could not be confirmed. Check Results before retrying. Duplicate checks will run again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveReviewedBatch() {
     setError("");
+    setLinkError("");
     setSuccess("");
     setSavedImport(null);
     const chosen = candidates.filter((candidate) => candidate.selected && visibleImportCandidate(candidate));
@@ -1092,12 +1099,13 @@ export default function LeirdueImportPage() {
     const response = await fetch("/api/leirdue/save", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(BATCH_TIMEOUT_MS),
       body: JSON.stringify({ candidates: selected }),
     });
     const data = (await response.json()) as SaveResponse;
     setSaving(false);
 
-    if (!response.ok || !data.results) {
+    if (!response.ok || !Array.isArray(data.results)) {
       setError(normalizeSaveError(data));
       return;
     }
@@ -1140,32 +1148,33 @@ export default function LeirdueImportPage() {
 
   return (
     <main>
-      <form className="card" onSubmit={search}>
+      <div className="card">
         <p className="eyebrow"><Link href="/import">Import</Link> / Leirdue.net</p>
         <h2>Import from Leirdue.net</h2>
         <p>Paste an event or result-list link. We will find the available results for you to review.</p>
         <section className="manualImportMethodCard manualLinkImportPanel">
           <label htmlFor="leirdue-link">Leirdue.net link</label>
-          <input id="leirdue-link" type="url" inputMode="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void fetchManualLink(); } }} placeholder="https://www.leirdue.net/?stevne=..." />
+          <input disabled={busy} id="leirdue-link" type="url" inputMode="url" value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); setLinkError(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void fetchManualLink(); } }} placeholder="https://www.leirdue.net/?stevne=..." />
           <div className="btns">
-            <button type="button" disabled={searching || !sourceUrl.trim()} onClick={() => void fetchManualLink()}>{searching ? "Finding..." : "Find result"}</button>
+            <button type="button" disabled={busy || !sourceUrl.trim()} onClick={() => void fetchManualLink()}>{searching ? "Finding..." : "Find result"}</button>
           </div>
-          {error && sourceUrl.trim() && shooterName.trim() ? <details><summary>Having trouble with this link?</summary><button type="button" className="secondary smallButton" disabled={searching} onClick={parseDirectUrl}>Try another result parser</button></details> : null}
+          {linkError ? <div className="error" role="alert">{linkError}</div> : null}
+          {linkError && sourceUrl.trim() && shooterName.trim() ? <details><summary>Having trouble with this link?</summary><button type="button" className="secondary smallButton" disabled={busy} onClick={parseDirectUrl}>Try another result parser</button></details> : null}
         </section>
         <p className="small muted">Leirdue.net import is in beta. Review scores and shooter names before saving; some results may be missing.</p>
 
         <details className="manualImportMethodCard detailAccordion">
           <summary>Search older Leirdue.net results</summary>
-          <div className="detailAccordionBody">
+          <form className="detailAccordionBody" onSubmit={search}>
           <h3>Search Leirdue.net</h3>
           <p className="small muted">Use this when you do not have a link or want to check your earlier competitions.</p>
           <label>Shooter name</label>
-          <input value={shooterName} onChange={(event) => setShooterName(event.target.value)} placeholder="Enter shooter name" required />
+          <input disabled={busy} aria-label="Shooter name" value={shooterName} onChange={(event) => setShooterName(event.target.value)} placeholder="Enter shooter name" required />
 
           <label>Year</label>
-          <input value={year} onChange={(event) => setYear(event.target.value)} type="number" min="1990" max={new Date().getFullYear() + 1} required />
+          <input disabled={busy} aria-label="Year" value={year} onChange={(event) => setYear(event.target.value)} type="number" min="1990" max={new Date().getFullYear() + 1} required />
 
-          <fieldset className="checkboxGroup">
+          <fieldset disabled={busy} className="checkboxGroup">
             <legend>Discipline preferences (optional)</legend>
             <p className="small muted">Preferred disciplines appear first. The search still checks all disciplines.</p>
             <div className="checkboxGrid">
@@ -1178,15 +1187,14 @@ export default function LeirdueImportPage() {
             </div>
           </fieldset>
           <div className="btns">
-            <button disabled={searching}>{searching ? "Searching..." : "Search Leirdue.net"}</button>
-            {/* TODO: Replace this temporary testing control with bounded, non-blocking background continuation that keeps cached results visible and merges new results automatically. */}
-            {continuationToken ? <button type="button" className="secondary" disabled={searching || continuationRequestInFlightRef.current} onClick={continueSearch}>{searching ? "Continuing..." : "Continue search"}</button> : null}
+            <button disabled={!profileReady || busy}>{searching ? "Searching..." : "Search Leirdue.net"}</button>
+            {continuationToken && !scopeChangedSinceSearch ? <button type="button" className="secondary" disabled={busy || continuationRequestInFlightRef.current} onClick={continueSearch}>{searching ? "Continuing..." : "Continue search"}</button> : null}
           </div>
-          </div>
+          </form>
         </details>
         <ContextualHelpCard storageKey="leirdue-import">Check your shooter row and result before importing. This adds a result, not target-by-target misses or scorecard photos.</ContextualHelpCard>
 
-        {error ? <div className="error" role="alert">{error}{error === "Sign in again to search Leirdue.net." ? <> <Link href="/login">Sign in</Link></> : null}</div> : null}
+        {error && !scopeChangedSinceSearch ? <div className="error" role="alert">{error}{error === "Sign in again to search Leirdue.net." ? <> <Link href="/login">Sign in</Link></> : null}</div> : null}
         {savedImport ? (
           <div className="success importSuccessCard">
             <strong>Result imported</strong>
@@ -1197,8 +1205,8 @@ export default function LeirdueImportPage() {
               <button type="button" className="secondary smallButton" onClick={() => { setSourceUrl(""); setCandidates([]); setSavedImport(null); setSuccess(""); }}>Import another Leirdue link</button>
             </div>
           </div>
-        ) : success ? <div className="success">{success} {success.includes("saved") ? <Link href="/stats">Open Stats</Link> : null}</div> : null}
-        {searching || searchStatus ? (
+        ) : success && !scopeChangedSinceSearch ? <div className="success">{success} {success.includes("saved") ? <Link href="/stats">Open Stats</Link> : null}</div> : null}
+        {!scopeChangedSinceSearch && (searching || searchStatus) ? (
           <div className="searchProgressPanel" aria-live="polite">
             {debug?.cacheDiagnostics?.userSearchLiveCrawlStarted === false && debug.cacheDiagnostics.requestMode === "initial" ? (
               <>
@@ -1214,7 +1222,7 @@ export default function LeirdueImportPage() {
                 </div>
                 <progress value={searchProgress} max={100} />
                 {searchStatus ? <p className="small muted">{searchStatus}</p> : null}
-                <p className="small muted">{searchCounterMessage(leirdueTotalListeIdScanned || debug?.scannedListeIdTotal || 0, leirdueVisibleCandidatesCount || reviewableCount, isAutoContinuingLeirdue)}</p>
+                {searching ? <p className="small muted">{searchCounterMessage(leirdueTotalListeIdScanned || debug?.scannedListeIdTotal || 0, leirdueVisibleCandidatesCount || reviewableCount)}</p> : null}
                 {searchCounterText ? <p className="small muted">{searchCounterText}</p> : null}
               </>
             )}
@@ -1227,7 +1235,7 @@ export default function LeirdueImportPage() {
             <p>Choose the list with your result.</p>
             <div className="btns compactDetailActions">
               {manualListChoices.map((choice) => (
-                <button key={choice.url} type="button" className="secondary smallButton" disabled={searching} onClick={() => { setSourceUrl(choice.url); void fetchManualLink(choice.url); }}>
+                <button key={choice.url} type="button" className="secondary smallButton" disabled={busy} onClick={() => { setSourceUrl(choice.url); void fetchManualLink(choice.url); }}>
                   {choice.label || `Result list ${choice.listeId || ""}`}
                 </button>
               ))}
@@ -1236,8 +1244,10 @@ export default function LeirdueImportPage() {
         ) : null}
 
         <p className="small muted"><Link href="/results">Back to results</Link> · <Link href="/results/new">Add result manually</Link></p>
-      </form>
+      </div>
 
+      {scopeChangedSinceSearch ? <p className="notice" role="status">Search again for these settings or restore the previous settings to review those results.</p> : (
+      <div style={{ display: "contents" }} inert={busy}>
       {manualReviewActive ? <ManualImportSummaryCard candidates={[...groupedCandidates.confirmed, ...groupedCandidates.possible]} year={year} /> : null}
 
       {candidates.length > 0 ? (
@@ -1257,13 +1267,13 @@ export default function LeirdueImportPage() {
             <span><strong>{groupedCandidates.ignoredFailedCount}</strong> Ignored/failed</span>
           </div>
           <div className="btns">
-            <button onClick={saveSelected} disabled={saving || checkingDuplicates || selectedCount === 0}>{saving ? "Importing..." : manualReviewActive && selectedCount === 1 ? "Import this result" : selectedCount === 1 ? "Import selected result" : "Import selected results"}</button>
+            <button onClick={saveSelected} disabled={busy || selectedCount === 0}>{saving ? "Importing..." : manualReviewActive && selectedCount === 1 ? "Import this result" : selectedCount === 1 ? "Import selected result" : "Import selected results"}</button>
             <Link href="/stats" className="button secondary">Stats</Link>
           </div>
         </div>
       ) : null}
 
-      {reviewableCount === 0 && !manualReviewActive && !searching && (error || success) ? (
+      {!scopeChangedSinceSearch && reviewableCount === 0 && !manualReviewActive && !searching && (error || success) ? (
         <div className="card">
           <h3>No importable results found</h3>
           <p>We did not find confirmed or possible matches for {year}. Try a direct Leirdue result list URL, check the shooter-name spelling, broaden the discipline filters, or add the result manually.</p>
@@ -1351,6 +1361,7 @@ export default function LeirdueImportPage() {
           ))}
         </details>
       ) : null}
+      </div>)}
     </main>
   );
 }
