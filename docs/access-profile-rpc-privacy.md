@@ -34,7 +34,7 @@ No What's new entry: internal permission hardening changes no normal shooter wor
 
 Review of the remaining seven anonymous EXECUTE grants found that the approval predicate accepted an arbitrary account ID. All deployed policy calls and app functions use the signed-in identity. The helper now returns false for a missing identity, a NULL target or another account. The existing admin and profile operations retain their authenticated grants and authorization checks. Signup and shooting-ground trigger functions remain internal. Public beta interest submission uses the server's existing service client.
 
-Applied `20261217165846_restrict_access_status_helpers.sql`. The security advisor no longer reports any anonymous-executable definer functions. Authenticated operations, mutable-path warnings and the password protection setting still require assessment. No account status, session or role was changed by the migration.
+Applied `20261217170002_restrict_access_status_helpers.sql`. The security advisor no longer reports any anonymous-executable definer functions. Authenticated operations, mutable-path warnings and the password protection setting still require assessment. No account status, session or role was changed by the migration.
 
 Real transaction checks passed for access status privacy, internal profile RPC privacy, privileged identities, session provenance and export isolation. Role fixtures rolled back. Administrative fixture setup selects an approved subject directly before switching roles. Anonymous export denial can now be an explicit insufficient-privilege response or zero rows. The shared cache regression uses the separate prefix projection follow-up.
 
