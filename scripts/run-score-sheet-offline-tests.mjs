@@ -34,6 +34,10 @@ assert.equal(offline.shouldAttemptScoreSheetReconnect({ ...reconnect, documentVi
 assert.equal(offline.shouldAttemptScoreSheetReconnect({ ...reconnect, status: "conflict" }), false, "conflicts never auto-overwrite");
 assert.equal(offline.shouldAttemptScoreSheetReconnect({ ...reconnect, saving: true }), false, "only one sync runs at a time");
 
+for (const status of ["conflict", "syncing", "local_save_failed"]) {
+  assert.equal(offline.offlineTransition(status),status);
+  assert.equal(offline.shouldAttemptScoreSheetReconnect({...reconnect,status}),false);
+}
 const eligibleDraft = { draftOwnerUserId: "owner", cachedUserId: "owner", draftScoreSheetId: "sheet", routeScoreSheetId: "sheet", draftKind: "training", routeKind: "training" };
 assert.equal(offline.canRestoreOfflineScoreSheetDraft(eligibleDraft), true, "the same signed-in user can reopen a cached Training sheet");
 assert.equal(offline.canRestoreOfflineScoreSheetDraft({ ...eligibleDraft, draftKind: "shared_training" }), true, "shared Training uses the same recovery architecture");
@@ -47,6 +51,9 @@ assert.equal(offline.scoreSheetSyncFailureIsConflict({ errorMessage: "Finalized 
 assert.equal(offline.scoreSheetSyncFailureIsConflict({ errorMessage: "Failed to fetch" }), false);
 
 const cleanCompetition = { online: true, hasUnsyncedLocalDraft: false, localSaveStatus: "synced", recoveryPrompt: false, recoveryAutosavePaused: false, saving: false, lastKnownServerUpdatedAt: "T1", shooterCount: 1 };
+for (const localSaveStatus of ["conflict","local_save_failed"]) {
+  assert.ok(lifecycle.competitionFinalizeBlockReason({...cleanCompetition,localSaveStatus}));
+}
 assert.equal(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, online: false }), "Connect to the internet and sync this score sheet before finalizing.");
 assert.ok(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, hasUnsyncedLocalDraft: true }), "Competition cannot finalize before local work is synced");
 
