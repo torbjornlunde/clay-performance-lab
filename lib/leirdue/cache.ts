@@ -814,7 +814,9 @@ export async function getSharedLeirdueShooterResults(input: { shooterName: strin
   if (!supabase) return { candidates: [] as LeirdueCandidate[], stats: emptyStats("Shared Leirdue cache read skipped: missing authenticated cache read context.") };
   const readClient = supabase;
   const normalizedName = nordicSafeNameKey(input.shooterName);
-  const selectColumns = "event_id,liste_id,normalized_name,original_name,club,placement,score,total_targets,winning_score,series_scores,discipline,event_date,event_title,organizer,source_url,raw_row,validation_status,parser_version,parsed_at";
+  // PostgREST projects RPC results before applying filters and ordering.
+  // Keep the year predicate and the stable id tie-breaker in that projection.
+  const selectColumns = "id,year,event_id,liste_id,normalized_name,original_name,club,placement,score,total_targets,winning_score,series_scores,discipline,event_date,event_title,organizer,source_url,raw_row,validation_status,parser_version,parsed_at";
   const variantPattern = sharedLeirdueNameRetrievalPattern(input.shooterName);
   // A prolific shooter can have more than 500 source rows in one year. Read
   // every page so a fast indexed search does not silently omit older results.
