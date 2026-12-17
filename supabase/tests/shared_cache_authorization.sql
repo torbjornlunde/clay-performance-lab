@@ -19,7 +19,16 @@ begin
   perform set_config('request.jwt.claim.sub',fixture::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',fixture,'role','authenticated')::text,true);
   execute 'set local role authenticated';
-  select count(*) into actual from public.leirdue_shared_shooter_results where year=2026 and normalized_name ilike 'torbjorn%lunde%' and validation_status in ('valid','needs_review','invalid','failed');
+  -- Follow the actual RPC projection, outer filters and stable order.
+  with pgrst_source as (
+    select id,year,normalized_name,validation_status,event_date
+    from public.leirdue_shared_name_prefix(2026,'torbjorn')
+  )
+  select count(*) into actual from (
+    select id from pgrst_source where year=2026 and normalized_name ilike 'torbjorn%lunde%'
+      and validation_status in ('valid','needs_review','invalid','failed')
+    order by event_date,id
+  ) ordered_rows;
   assert actual=expected,'Approved ordinary user sees all matched public source rows within bounded statement time';
   select count(*) into actual from public.leirdue_year_ingestion_status;
   assert actual=expected_statuses,'Approved ordinary user can read indexing status';
@@ -29,12 +38,14 @@ begin
     execute 'set local role authenticated';
     select count(*) into actual from public.leirdue_shared_shooter_results where id=probe_id;
     assert actual=0,'Unapproved/revoked account cannot read shared history';
+    assert not exists (select 1 from public.leirdue_shared_name_prefix(2026,'torbjorn')), 'RPC must enforce RLS';
     select count(*) into actual from public.leirdue_year_ingestion_status;
     assert actual=0,'Unapproved/revoked account cannot read ingestion status';
     execute 'reset role';
   end loop;
   perform set_config('request.jwt.claim.sub','',true);
   perform set_config('request.jwt.claims','{}',true);
+  assert not has_function_privilege('anon','public.leirdue_shared_name_prefix(integer,text)','execute');
   execute 'set local role anon';
   begin
     select count(*) into actual from public.leirdue_shared_shooter_results where id=probe_id;

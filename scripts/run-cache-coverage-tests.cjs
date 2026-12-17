@@ -48,11 +48,26 @@ function db(current, readError = null, writeError = null) {
       return this.from('prefix');
     },
     from(table){
-    let kind=table==='prefix'?'club':'exact';
-    const q={select(){return q},eq(){return q},in(){return q},ilike(k,v){assert.equal(v,'fixture%example%');kind='variant';return q},order(){return q},
-      range:(start)=>page(kind,start),maybeSingle:async()=>({data:status,error:null})};
-    return q;
-  }};
+      let kind=table==='prefix'?'club':'exact';
+      const required=new Set(), selected=new Set();
+      const q={
+        select(fields){fields.split(',').forEach(field=>selected.add(field));return q},
+        eq(key){required.add(key);return q},
+        in(key){required.add(key);return q},
+        ilike(k,v){required.add(k);assert.equal(v,'fixture%example%');kind='variant';return q},
+        order(key){required.add(key);return q},
+        range(start){
+          // RPC filters/order operate on the projected CTE, unlike ordinary table reads.
+          if(table==='prefix' && [...required].some(field=>!selected.has(field))){
+            return {data:null,error:{code:'42703',message:'missing RPC column'}};
+          }
+          return page(kind,start);
+        },
+        maybeSingle:async()=>({data:status,error:null})
+      };
+      return q;
+    }
+  };
   const path=require('node:path'), modules=new Map();
   function load(file){file=path.resolve(file);if(modules.has(file))return modules.get(file).exports;const m={exports:{}};modules.set(file,m);const req=name=>name==='server-only'?{}:name==='@supabase/supabase-js'?{createClient:()=>readDb}:name.startsWith('@/')?load(name.replace('@/','')+'.ts'):name.startsWith('.')?load(path.resolve(path.dirname(file),name)+'.ts'):require(name);new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(req,m,m.exports);return m.exports;}
   const reader=load('lib/leirdue/cache.ts'); const search=()=>reader.getSharedLeirdueShooterResults({shooterName:'Fixture Example',year:2026,disciplines:[],authorization:'Bearer fixture'});
