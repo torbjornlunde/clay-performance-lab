@@ -96,7 +96,7 @@ assert.match(leirdueCache, /orderSharedRowsByDisciplinePreference\(nameMatchedRo
 assert.doesNotMatch(leirdueCache, /nameMatchedRows\.filter\(\(row\) => sharedDisciplineMatches/, 'shared-index lookup does not discard valid rows because of discipline defaults');
 assert.match(page, /setDisciplines\(preferredDisciplines\)/, 'recognized profile disciplines replace the old hard-coded defaults');
 assert.match(page, /Discipline preferences \(optional\)/, 'discipline controls describe their ordering semantics');
-assert.match(page, /<button disabled=\{searching\}>\{searching \? "Searching\.\.\." : "Search Leirdue\.net"\}<\/button>/, 'all-disciplines search remains available with no preferences selected');
+assert.match(page, /<button disabled=\{!profileReady \|\| busy\}>\{searching \? "Searching\.\.\." : "Search Leirdue\.net"\}<\/button>/, 'all-disciplines search remains available with no preferences selected');
 assert.match(page, /<label htmlFor="leirdue-link">Leirdue\.net link<\/label>[\s\S]*Find result/, 'manual-link import is the primary action');
 
 console.log('Leirdue import filter normalization tests passed');
