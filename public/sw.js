@@ -42,27 +42,46 @@ function isStaticAppShellAsset(url) {
   return url.origin === self.location.origin && url.pathname.startsWith("/_next/static/");
 }
 
-async function scoreSheetNavigationResponse(request) {
-  const cache = await caches.open(STATIC_CACHE);
+async function cachedAsset(request) {
   try {
-    const response = await fetch(request);
-    if (response.ok && response.type === "basic") {
-      await cache.put(request, response.clone());
-    }
-    return response;
+    return await (await caches.open(STATIC_CACHE)).match(request);
   } catch {
-    return (await cache.match(request)) || (await cache.match("/offline.html"));
+    return undefined;
   }
 }
 
+async function rememberAsset(request, response) {
+  if (!response.ok || response.type !== "basic" || response.redirected) return;
+  try {
+    const cache = await caches.open(STATIC_CACHE);
+    await cache.put(request, response.clone());
+  } catch {
+    // Disabled storage or a full cache must not discard a valid network response.
+  }
+}
+
+async function offlineFallback() {
+  return (await cachedAsset("/offline.html")) || new Response("Offline. Reconnect to open this page.", {
+    status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
+async function scoreSheetNavigationResponse(request) {
+  let response;
+  try {
+    response = await fetch(request);
+  } catch {
+    return (await cachedAsset(request)) || offlineFallback();
+  }
+  await rememberAsset(request, response);
+  return response;
+}
+
 async function staticAppShellResponse(request) {
-  const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(request);
+  const cached = await cachedAsset(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok && response.type === "basic") {
-    await cache.put(request, response.clone());
-  }
+  await rememberAsset(request, response);
   return response;
 }
 
@@ -76,7 +95,7 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(scoreSheetNavigationResponse(request));
       return;
     }
-    event.respondWith(fetch(request).catch(() => caches.match("/offline.html")));
+    event.respondWith(fetch(request).catch(offlineFallback));
     return;
   }
 
@@ -85,8 +104,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (STATIC_ASSETS.includes(url.pathname)) {
-    event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
+  if (url.origin === self.location.origin && STATIC_ASSETS.includes(url.pathname)) {
+    event.respondWith(cachedAsset(request).then((cached) => cached || fetch(request)));
   }
 });
 
