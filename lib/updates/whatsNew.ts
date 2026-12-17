@@ -76,6 +76,7 @@ export function latestWhatsNewEntry(entries: readonly WhatsNewEntry[]) {
 }
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
+  { id: "v26.12.26", title: "Separate score sheet drafts on shared phones", bullets: ["Training and competition drafts reopen only for the account that saved them.", "Switching accounts clears the previous score sheet from view. Sign back in with the original account to continue."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
   { id: "v25.12.26", title: "Review history at your own pace", bullets: ["Leirdue searches now pause for review before checking additional lists. Use Continue search when you want more results.", "Changing the year or shooter keeps the previous search separate from your new results."], href: "/import/leirdue", linkLabel: "Open Leirdue import" },
   { id: "v24.12.26", title: "Clearer score sheet exports", bullets: ["Each post shows whether its result is complete, partial, blank or inconsistent.", "Hit percentages use complete posts only. A confirmed all-miss post still shows 0%, and stored values remain available for checking."], href: "/settings", linkLabel: "Open settings" },
   { id: "v23.12.26", title: "More reliable Leirdue searches", bullets: ["If part of a name search fails, available matches stay visible for review.", "Continue searching for missing results or refresh a preview from the original source before saving."], href: "/import/leirdue", linkLabel: "Open Leirdue import" },

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { appBuildLabel } from "@/lib/appBuildInfo";
 import { supabase } from "@/lib/supabase/client";
-import { canRestoreDraftInTraining, scoreSheetKindFromDraft } from "@/lib/scoreSheets/drafts";
+import ScoreSheetAccount from "@/app/components/scoreSheets/ScoreSheetAccount";
+import { canRestoreDraftInTraining, scoreSheetKindFromDraft, newDraftPointer, readOwnedDraft, removeOwnedDraft, LEGACY_TRAINING_DRAFT_PREFIX, OLDEST_TRAINING_DRAFT_PREFIX } from "@/lib/scoreSheets/drafts";
 import { scoreSheetKindLabel, type ScoreSheetKind } from "@/lib/scoreSheets/kind";
 import { TRAINING_SCORE_SHEET_QUICK_START_STEPS } from "@/lib/trainingScoreSheets/feedback";
 import { userFacingDeleteError, userFacingLoadError } from "@/lib/userFacingErrors";
@@ -75,8 +76,7 @@ type SheetListItem = {
 
 type Filter = "all" | "drafts" | "completed" | "unsynced";
 
-const LOCAL_DRAFT_PREFIX = "training_score_sheet_draft:";
-const LEGACY_LOCAL_DRAFT_PREFIX = "training-score-sheet:";
+
 const DELETE_CONFIRMATION =
   "Delete this training score sheet? This will remove shooters, scores, and target results. This cannot be undone.";
 
@@ -101,14 +101,6 @@ function formatDateTime(value: string | null) {
 
 function sessionTypeLabel(value: ScoreSheetKind) {
   return scoreSheetKindLabel(value);
-}
-
-function localDraftKey(sheetId: string) {
-  return `${LOCAL_DRAFT_PREFIX}${sheetId}`;
-}
-
-function legacyLocalDraftKey(sheetId: string) {
-  return `${LEGACY_LOCAL_DRAFT_PREFIX}${sheetId}:autosave`;
 }
 
 function parseLocalDraft(rawDraft: string | null) {
@@ -158,13 +150,13 @@ function countDraftTargetResults(draft: LocalDraft) {
   );
 }
 
-function getLocalDrafts() {
+function getLocalDrafts(owner: string) {
   if (typeof window === "undefined") return [];
   return Object.keys(window.localStorage)
-    .filter((key) => key.startsWith(LOCAL_DRAFT_PREFIX))
+    .filter((key) => key.startsWith(LEGACY_TRAINING_DRAFT_PREFIX) || key.startsWith(OLDEST_TRAINING_DRAFT_PREFIX))
     .flatMap((key) => {
       const draft = parseLocalDraft(window.localStorage.getItem(key));
-      return draft ? [{ key, draft }] : [];
+      return draft && readOwnedDraft(window.localStorage, "training", draft.sheetId, owner)?.key === key ? [{ key, draft }] : [];
     });
 }
 
@@ -231,6 +223,10 @@ function sortNewestFirst(a: SheetListItem, b: SheetListItem) {
 }
 
 export default function TrainingScoreSheetsPage() {
+  return <ScoreSheetAccount>{owner => <TrainingList key={owner} currentUserId={owner} />}</ScoreSheetAccount>;
+}
+
+function TrainingList({ currentUserId }: { currentUserId: string }) {
   const router = useRouter();
   const [items, setItems] = useState<SheetListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -238,7 +234,7 @@ export default function TrainingScoreSheetsPage() {
   const [message, setMessage] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("view") === "drafts") setFilter("drafts");
@@ -259,7 +255,7 @@ export default function TrainingScoreSheetsPage() {
       router.push("/login");
       return;
     }
-    setCurrentUserId(userData.user.id);
+    if (userData.user.id !== currentUserId) return;
 
     const { data: sheets, error: sheetError } = await supabase
       .from("training_score_sheets")
@@ -300,7 +296,7 @@ export default function TrainingScoreSheetsPage() {
       targetCounts = countBySheet(targetsResult.data || []);
     }
 
-    const localDrafts = getLocalDrafts();
+    const localDrafts = getLocalDrafts(currentUserId);
     const draftsByServerId = new Map<string, { key: string; draft: LocalDraft }>();
     localDrafts.forEach((entry) => {
       if (entry.draft.scoreSheetId && !entry.draft.synced) {
@@ -342,7 +338,7 @@ export default function TrainingScoreSheetsPage() {
         ownerUserId: null,
         serverId: null,
         localDraftKey: key,
-        localDraftId: draft.localDraftId,
+        localDraftId: draft.sheetId,
         title: draft.title,
         sessionDate: draft.sessionDate,
         location: draft.location || null,
@@ -371,7 +367,7 @@ export default function TrainingScoreSheetsPage() {
       return;
     }
     if (item.localDraftId && typeof window !== "undefined") {
-      window.localStorage.setItem("training_score_sheet_new_local_draft_id", item.localDraftId.replace(/^new:/, ""));
+      window.localStorage.setItem(newDraftPointer("training", currentUserId), item.localDraftId.replace(/^new:/, ""));
     }
     router.push("/training-score-sheets/new");
   }
@@ -382,7 +378,7 @@ export default function TrainingScoreSheetsPage() {
         "Delete this unsynced local draft? This will remove the local shooters, scores, and target results. This cannot be undone.",
       );
       if (!confirmed) return;
-      if (item.localDraftKey) window.localStorage.removeItem(item.localDraftKey);
+      removeOwnedDraft(window.localStorage, "training", item.id, currentUserId);
       setItems((current) => current.filter((candidate) => candidate.id !== item.id));
       setMessage("Local draft deleted.");
       return;
@@ -411,9 +407,7 @@ export default function TrainingScoreSheetsPage() {
     }
 
     if (typeof window !== "undefined") {
-      window.localStorage.removeItem(localDraftKey(item.serverId));
-      window.localStorage.removeItem(legacyLocalDraftKey(item.serverId));
-      if (item.localDraftKey) window.localStorage.removeItem(item.localDraftKey);
+      removeOwnedDraft(window.localStorage, "training", item.serverId, currentUserId);
     }
 
     setItems((current) => current.filter((candidate) => candidate.id !== item.id));
