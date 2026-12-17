@@ -104,3 +104,68 @@ const whatsNew = readFileSync('lib/updates/whatsNew.ts', 'utf8');
 assert.match(whatsNew, /id:\s*"v4\.08\.26"[\s\S]*Official CPL app icon/, 'What’s new includes the app-icon branding release');
 
 console.log('PWA checks passed');
+
+// Execute the actual fetch handler. Only Cache Storage and the network are fake.
+const { runInNewContext } = await import('node:vm');
+const listeners = {};
+const disk = new Map();
+let failOpen = false, failWrite = false, failRead = false, network = 'fresh';
+const cache = {
+  async match(key) {
+    if (failRead) throw new Error('storage disabled');
+    return disk.get(key.url ?? key);
+  },
+  async put(key, response) {
+    if (failWrite) throw new Error('quota exceeded');
+    disk.set(key.url,response);
+  },
+};
+const origin = 'https://example.test';
+runInNewContext(sw, {
+  self: { location: { origin }, addEventListener(name, fn) { listeners[name] = fn; } },
+  caches: {
+    async open() { if (failOpen) throw new Error('no storage'); return cache; },
+    match: key => cache.match(key),
+  },
+  URL, Response,
+  fetch: async () => {
+    if (!network) throw new Error('offline');
+    return { value: network, ok: network !== 'denied', type: 'basic', redirected: network === 'login', clone() { return { value: this.value }; } };
+  },
+});
+function request(path,mode='navigate',method='GET') {
+  let result;
+  listeners.fetch({request:{url:new URL(path,origin).href,method,mode}, respondWith(promise){result=promise;}});
+  return result;
+}
+disk.set('/offline.html',{value:'fallback'});
+for (const route of ['/training-score-sheets/','/competition-score-sheets/']) {
+  const sheet=route+persistedSheetId;
+  network='first';
+  assert.equal((await request(sheet)).value,'first');
+  network='fresh'; failWrite=true;
+  assert.equal((await request(sheet)).value,'fresh','quota failure must not replace an online response with a stale document');
+  failWrite=false; network='login';
+  assert.equal((await request(sheet)).value,'login');
+  network=null;
+  assert.equal((await request(sheet)).value,'first','redirect does not overwrite a cached sheet');
+  assert.equal((await request(route+'new')).value,'fallback');
+  network='denied';
+  assert.equal((await request(sheet)).value,'denied','do not mask an authorization response');
+  network='online'; failOpen=true;
+  assert.equal((await request(sheet)).value,'online');
+  failOpen=false;
+}
+for(const failure of ['write','open','match']){
+  failWrite=failure==='write'; failOpen=failure==='open'; failRead=failure==='match';
+  assert.equal((await request('/_next/static/'+failure+'.js','cors')).value,'online');
+}
+failWrite=failOpen=failRead=false;
+assert.equal(request('/api/export','cors'),undefined);
+assert.equal(request('https://fixture.supabase.co/rest/v1/results','cors'),undefined);
+assert.equal(request('/training-score-sheets/'+persistedSheetId,'cors','POST'),undefined);
+console.log('Service worker fetch isolation, recovery and storage failure checks passed.');
+network=null; failOpen=true;
+assert.equal((await request('/training-score-sheets/'+persistedSheetId)).status,503);
+assert.equal((await request('/dashboard')).status,503);
+assert.equal(request('https://other.test/offline.html','cors'),undefined);
