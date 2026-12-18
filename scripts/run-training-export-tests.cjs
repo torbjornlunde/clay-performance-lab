@@ -8,9 +8,22 @@ assert.equal(wb.sheets.length,13);assert.equal(sheet('Export checks').rows.lengt
 assert.equal(ex.createUserDataWorkbook(empty).sheets.length,6,'original six-sheet API/fixture stays valid');
 const oversized='🙂'.repeat(20000)+' ÆØÅ 日本語';const long=ex.createUserDataWorkbook({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]});const chunks=long.sheets.find(s=>s.name==='Long text').rows;assert(chunks.every(r=>r.Text.length<=30000));assert.equal(chunks.map(r=>r.Text).join(''),oversized);assert(chunks.every(r=>r.Worksheet==='Practice logs'&&r.Row===2&&r.Column==='Notes'));assert.match(long.sheets.find(s=>s.name==='Practice logs').rows[0].Notes,/See Long text/);
 (async()=>{
- const Excel=require('exceljs'),book=new Excel.Workbook();await book.xlsx.load(await ex.createUserDataXlsx(data));assert.equal(book.worksheets.length,13);
+ const Excel=require('exceljs'),book=new Excel.Workbook();const bytes=await ex.createUserDataXlsx(data);
+ const zip=await require('jszip').loadAsync(bytes);
+ const styles=await zip.file('xl/styles.xml').async('string');
+ const font=styles.match(/<font>(.*?)<\/font>/s)?.[1] || '';
+ assert.deepEqual([...font.matchAll(/<(\w+)\b/g)].map(m=>m[1]),['sz','color','name','family','scheme'],'Office-compatible default font order');
+ await book.xlsx.load(bytes);assert.equal(book.worksheets.length,13);
  const cell=(name,header)=>{const s=book.getWorksheet(name);const idx=s.getRow(1).values.indexOf(header);assert(idx>0);return s.getCell(2,idx)};
  assert(cell('Practice logs','Date').value instanceof Date);assert.equal(cell('Practice logs','Recorded hits').value,null);assert.equal(cell('Practice logs','Notes').value,'Ærlig øvelse 日本語');assert.equal(cell('Sheet scores','Hit %').value,null);assert.equal(cell('Sheet scores','Stored score').value,0);assert.equal(cell('Sheet scores','Coverage').value,'partial');assert(cell('Scorecard imports','Created at').value instanceof Date);
+ assert(book.getWorksheet('Scorecard imports').getColumn(4).width>=22);
+ assert.equal(cell('Scorecard imports','Created at').value.toISOString(),'2026-12-16T12:00:00.000Z');
+ const summary=book.getWorksheet('Summary');
+ assert(summary.getColumn(2).width>=22);
+ assert.equal(summary.getCell('B16').alignment.wrapText,true);
+ const largeBook=new Excel.Workbook();
+ await largeBook.xlsx.load(await ex.createUserDataXlsx({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]}));
+ assert.equal(largeBook.getWorksheet('Long text').getColumn(6).values.slice(2).join(''),oversized);
  // Exercise actual spreadsheet cells, including real zero, missing and contradictory posts.
  const mixed={...data,
    sheetScores:[0,0,7,2,7].map((score,i)=>({...data.sheetScores[0],id:'post'+i,post_number:i+1,score})),

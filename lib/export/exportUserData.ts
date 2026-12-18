@@ -518,21 +518,48 @@ export async function exportUserDataToExcel(
   URL.revokeObjectURL(url);
 }
 
+const timestampHeaders = new Set(["Created at", "Imported at", "Updated at", "Upgraded at", "Finalized at"]);
+const dateHeaders = new Set(["Date", "Session date"]);
+
+// ExcelJS 4.4 emits its default Calibri font out of sequence for the
+// Office Open XML validator. Only change that exact generated font.
+// JSZip reuses the compressed worksheet entries without parsing their data.
+async function normalizeExcelFont(bytes: ArrayBuffer) {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(bytes);
+  const styles = zip.file("xl/styles.xml");
+  if (!styles) return bytes;
+  const xml = await styles.async("string");
+  const original = '<font><color theme="1"/><family val="2"/><scheme val="minor"/><sz val="11"/><name val="Calibri"/></font>';
+  const ordered = '<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>';
+  if (!xml.includes(original)) return bytes;
+  zip.file("xl/styles.xml", xml.replace(original, ordered));
+  return zip.generateAsync({ type: "arraybuffer", compression: "DEFLATE" });
+}
+
 export async function createUserDataXlsx(input: ExportUserDataInput) {
   const { default: ExcelJS } = await import("exceljs");
   const data = createUserDataWorkbook(input);
   const workbook = new ExcelJS.Workbook();
   for (const sheet of data.sheets) {
     const worksheet = workbook.addWorksheet(sheet.name);
-    worksheet.columns = sheet.headers.map((header) => ({ header, key: header, width: Math.min(48, Math.max(16, header.length + 3)) }));
+    worksheet.columns = sheet.headers.map((header) => {
+      const minimum = timestampHeaders.has(header) ? 24 : 16;
+      const width = sheet.name === "Summary" ? (header === "Metric" ? 56 : 62) : Math.min(48, Math.max(minimum, header.length + 3));
+      return { header, key: header, width };
+    });
     for (const row of sheet.rows) {
       const added = worksheet.addRow(sheet.headers.map((header) => {
         const value = row[header] ?? null;
-        if (["Date", "Session date", "Created at", "Imported at", "Updated at", "Upgraded at", "Finalized at"].includes(header) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) {
+        if ((dateHeaders.has(header) || timestampHeaders.has(header)) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) {
           const date = new Date(value); if (Number.isFinite(date.getTime())) return date;
         }
         return ["Performance %", "Hit %"].includes(header) && typeof value === "number" ? value / 100 : value;
       }));
+      if (sheet.name === "Summary") {
+        added.getCell(1).alignment = { wrapText: true, vertical: "top" };
+        added.getCell(2).alignment = { wrapText: true, vertical: "top" };
+      }
       if (sheet.name === "Summary" && row["Value type"] === "percentage" && typeof row.Value === "number") {
         added.getCell(2).value = row.Value / 100; added.getCell(2).numFmt = "0.00%";
       } else if (sheet.name === "Summary" && row["Value type"] === "datetime" && typeof row.Value === "string") {
@@ -542,12 +569,12 @@ export async function createUserDataXlsx(input: ExportUserDataInput) {
     }
     sheet.headers.forEach((header,index) => {
       if (["Performance %", "Hit %"].includes(header)) worksheet.getColumn(index+1).numFmt = "0.00%";
-      if (["Date", "Session date", "Created at", "Imported at", "Updated at", "Upgraded at", "Finalized at"].includes(header)) worksheet.getColumn(index+1).numFmt = ["Created at", "Updated at", "Upgraded at", "Finalized at"].includes(header) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
+      if (dateHeaders.has(header) || timestampHeaders.has(header)) worksheet.getColumn(index+1).numFmt = timestampHeaders.has(header) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
     });
     worksheet.views = [{ state: "frozen", ySplit: 1 }];
     worksheet.getRow(1).font = { bold: true };
   }
-  return workbook.xlsx.writeBuffer();
+  return normalizeExcelFont(await workbook.xlsx.writeBuffer());
 }
 
 export function exportFileName(date = new Date()) {
