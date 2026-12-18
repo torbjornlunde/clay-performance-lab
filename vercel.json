@@ -10,5 +10,5 @@
       "schedule": "41 4 * * *"
     }
   ],
-  "buildCommand": "node scripts/qa-recovery-suite.cjs && npm run build"
+  "buildCommand": "bash scripts/qa-score-final.sh"
 }

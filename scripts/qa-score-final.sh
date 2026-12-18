@@ -1,0 +1,1 @@
+NODE_ENV=test npm run test:score-sheet-reconnect && npm run check:score-sheet-safety && npm run test:score-sheet-offline && npm run test:shared-score-sheet-core && npm run test:competition-score-sheet-live && npm run test:competition-finalization && npm run test:whats-new && npm run typecheck && npm run build
