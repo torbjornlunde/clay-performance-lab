@@ -76,10 +76,17 @@ async function main(){
  console.log("RESULT",legacy?"old":"new",kind,score||"no score","blocked requests",blocked);
  assert.equal(score,"4");
  const input=p.locator("input[data-score-index]").first();
+ if(!await input.isVisible()){
+ const correction=p.locator("summary").filter({hasText:"Open for corrections"}).first();
+ if(!await correction.isVisible())await p.getByRole("button",{name:"Exit Field Mode",exact:true}).first().tap();
+ await correction.tap();
+ }
  await input.fill("7");await input.blur();
  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.shooters[0].scores[0]===7,key);
  await p.reload({waitUntil:"domcontentloaded"});
  await p.waitForFunction(()=>document.querySelector("input[data-score-index]")?.value==="7");
+ if(!await input.isVisible())await p.locator("summary").filter({hasText:"Open for corrections"}).first().tap();
+ assert(await input.isVisible());assert.equal(await input.inputValue(),"7");
  assert(!(await p.evaluate(()=>document.body.innerText.includes("All changes synced"))));
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
  console.log("SECOND RELOAD",width,kind,"local 7");
@@ -98,7 +105,7 @@ async function main(){
  assert.equal(writes,0);
  console.log("PASS",kind);
  }
- }catch(e){console.log("FAILED",new URL(p.url()).pathname,await p.evaluate(()=>document.body.innerText.slice(0,210)).catch(()=>"unavailable"));throw e}
+ }catch(e){console.log("FAILED",new URL(p.url()).pathname,await p.evaluate(()=>document.body.innerText.slice(0,950)).catch(()=>"unavailable"));throw e}
  finally{if(alt)alt.close()}
  }
  await browser.close();server.close();api.close();await app.close()
