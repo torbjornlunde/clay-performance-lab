@@ -569,6 +569,8 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   const [currentCompakTargetInSequence, setCurrentCompakTargetInSequence] = useState(1);
   const [newShooterName, setNewShooterName] = useState("");
   const [loading, setLoading] = useState(!isNew);
+  const [loadFailure, setLoadFailure] = useState("");
+  const readInFlight = useRef(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
@@ -607,7 +609,8 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
         setOwnShooterSuggestion(ownProfileSuggestion(data));
       }
     }
-    loadProfileDisciplines();
+    // Optional suggestions must not prevent scoring during a network interruption.
+    void loadProfileDisciplines().catch(() => {});
     return () => { active = false; };
   }, []);
 
@@ -1028,7 +1031,6 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     setSavedMessage(draft.synced
       ? "Showing the last copy saved on this device. Server refresh will retry when the connection returns."
       : "Unsynced local scoring work was restored from this device and will retry safely when the connection returns.");
-    setLoading(false);
   }
 
   function keepServerVersion() {
@@ -1078,7 +1080,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   }
 
   useEffect(() => {
-    cleanupOldSyncedDrafts(owner);
+    try { cleanupOldSyncedDrafts(owner); } catch { /* Opening the draft handles inaccessible storage. */ }
   }, [owner]);
 
   useEffect(() => {
@@ -1089,9 +1091,21 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
 
   useEffect(() => {
     if (!isNew) return;
-    newLocalDraftIdRef.current ??= getNewDraftId(window.localStorage, kind, owner);
-    const draftSheetId = `new:${newLocalDraftIdRef.current}`;
-    const draft = findLocalDraft(draftSheetId);
+    openNewDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew, quickStartPreset]);
+
+  function openNewDraft() {
+    let draft: LocalScoreSheetDraft | null;
+    try {
+      newLocalDraftIdRef.current ??= getNewDraftId(window.localStorage, kind, owner);
+      draft = findLocalDraft(`new:${newLocalDraftIdRef.current}`);
+    } catch {
+      setLoadFailure("Cannot access local score sheets. Check device storage and try again.");
+      setLoading(false);
+      return;
+    }
+    setLoadFailure("");
     if (draft && !draft.synced && localDraftHasMeaningfulSetup(draft)) {
       setRecoveryAutosavePaused(true);
       setRecoveryPrompt({ draft, serverUpdatedAt: null, serverIsNewer: false });
@@ -1125,8 +1139,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     }
     setLocalDraftLoaded(true);
     setLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, quickStartPreset]);
+  }
 
   useEffect(() => {
     setPersistedSheetId(isNew ? "" : sheetId);
@@ -1150,6 +1163,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   const attemptReconnect = useEffectEvent(() => {
     const online = navigator.onLine;
     setIsOnline(online);
+    if (loadFailure || readInFlight.current) return;
     if (shouldAttemptScoreSheetReconnect({
       online,
       documentVisible: document.visibilityState === "visible",
@@ -1290,7 +1304,24 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   }, [currentCompakProgram.length, currentCompakSequence, currentCompakTarget, isCompak]);
 
   async function loadScoreSheet() {
+    // Foreground, reconnect and manual retry can arrive before React renders
+    // the loading state. Never let a late second read replace a new edit.
+    if (readInFlight.current || syncInFlight.current) return;
+    readInFlight.current = true;
+    setLoadFailure("");
     setLoading(true);
+    try {
+      await readScoreSheet();
+    } catch (error) {
+      setServerSnapshotPending(false);
+      setLoadFailure(userFacingLoadError(error, "Loading was interrupted. Check your connection and device storage, then try again."));
+    } finally {
+      readInFlight.current = false;
+      setLoading(false);
+    }
+  }
+
+  async function readScoreSheet() {
     setErr("");
     setSavedMessage("");
     setServerSnapshotPending(false);
@@ -1312,11 +1343,10 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       setLocalDraftLoaded(true);
       setIsOnline(online);
       setLocalSaveStatus("conflict");
-      setLoading(false);
     }
     const { data: sessionData } = await supabase.auth.getSession();
     const cachedUserId = sessionData.session?.user.id || null;
-    if (cachedUserId && cachedUserId !== owner) return;
+    if (cachedUserId && cachedUserId !== owner) throw new Error("Auth account changed");
     const draftCanRestoreFor = (userId: string | null) => Boolean(cachedDraft && canRestoreOfflineScoreSheetDraft({
       draftOwnerUserId: cachedDraft.ownerUserId,
       cachedUserId: userId,
@@ -1337,14 +1367,11 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       return;
     }
     if (!userData.user) {
+      setLoadFailure(userFacingLoadError(userError, `Could not verify access to this ${areaLabel} Score Sheet right now.`));
       if (!cachedUserId) router.push("/login");
-      else {
-        setErr(userFacingLoadError(userError, `Could not verify access to this ${areaLabel} Score Sheet right now.`));
-        setLoading(false);
-      }
       return;
     }
-    if (userData.user.id !== owner) return;
+    if (userData.user.id !== owner) throw new Error("Auth account changed");
 
     const { data: sheet, error: sheetError } = await supabase
       .from("training_score_sheets")
@@ -1360,8 +1387,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
         showCachedCopy(cachedDraft, navigator.onLine);
         return;
       }
-      setErr(userFacingLoadError(sheetError, `Could not load this ${areaLabel} Score Sheet right now. Check your connection and try again.`));
-      setLoading(false);
+      setLoadFailure(userFacingLoadError(sheetError, `Could not load this ${areaLabel} Score Sheet right now. Check your connection and try again.`));
       return;
     }
 
@@ -1384,14 +1410,13 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       .eq("score_sheet_id", loadId)
       .returns<TargetResultRow[]>();
 
-    if (shooterError || scoreError || targetError) {
+    if (shooterError || scoreError || targetError || !shooterRows || !scoreRows || !targetRows) {
       if (cachedDraft && draftCanRestoreFor(userData.user.id)) {
         const serverIsNewer = serverChangedSinceDraft({ baseServerUpdatedAt: cachedDraft.baseServerUpdatedAt, draftUpdatedAt: cachedDraft.updatedAt, serverUpdatedAt: sheet.updated_at });
         showCachedCopy(cachedDraft, navigator.onLine, serverIsNewer ? sheet.updated_at : undefined);
         return;
       }
-      setErr(userFacingLoadError(shooterError || scoreError || targetError, "Could not load the saved scores right now. Check your connection and try again."));
-      setLoading(false);
+      setLoadFailure(userFacingLoadError(shooterError || scoreError || targetError, "Could not load the saved scores right now. Check your connection and try again."));
       return;
     }
 
@@ -1502,7 +1527,6 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     setIsOnline(navigator.onLine);
     setLocalDraftLoaded(true);
     setUsingOfflineSnapshot(false);
-    setLoading(false);
   }
 
   async function loadCompakSchemeRows(schemeNumber: number, store = true) {
@@ -2261,7 +2285,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   }
 
   async function save(options: { navigate?: boolean; reload?: boolean; automaticRetry?: boolean } = {}) {
-    if (syncInFlight.current || saving || loading) return null;
+    if (syncInFlight.current || readInFlight.current || loadFailure || saving || loading) return null;
     if (localSaveStatus === "conflict") {
       setErr("Review the conflict before syncing.");
       return null;
@@ -2760,6 +2784,20 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     return (
       <main>
         <div className="card">Loading {areaLabelLower} score sheet...</div>
+      </main>
+    );
+  }
+
+  if (loadFailure) {
+    return (
+      <main>
+        <div className="card">
+          <h2>{areaLabel} Score Sheet</h2>
+          <p role="alert">{loadFailure}</p>
+          <button type="button" onClick={() => isNew && !effectiveSheetId ? openNewDraft() : void loadScoreSheet()}>
+            Retry loading
+          </button>
+        </div>
       </main>
     );
   }
