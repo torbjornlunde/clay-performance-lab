@@ -11,7 +11,7 @@ export function persistedSheet(path: string) {
 type Session = { user: { id: string }; expires_at?: number; access_token: string };
 export async function sheetMarker(path: string, session: Session | null) {
   if (!persistedSheet(path) || !session?.user.id || !session.access_token ||
-      !session.expires_at || session.expires_at * 1000 <= Date.now()) return null;
+      !session.expires_at || !Number.isFinite(session.expires_at) || session.expires_at * 1000 <= Date.now()) return null;
   const bytes = new TextEncoder().encode(JSON.stringify([path, session.user.id, session.access_token]));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");

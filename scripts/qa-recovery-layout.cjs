@@ -50,6 +50,24 @@ async function run(){
  assert.equal(await p.evaluate(()=>window.reads),0);
  await p.context().setOffline(false);
  await p.waitForFunction(()=>window.checks>0&&window.reads===1&&document.querySelector(".trainingScoreSheetCard"));
+ await p.context().setOffline(true);
+ await p.reload();
+ await p.waitForFunction(()=>document.querySelector(".trainingScoreSheetCard"));
+ await p.evaluate(()=>{
+   const i=document.querySelector('input[data-score-index]');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,'7');
+   i.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ await p.waitForFunction(()=>Object.keys(localStorage).some(k=>k.includes("draft")&&JSON.parse(localStorage.getItem(k)).shooters[0].scores[0]===7));
+ await p.evaluate(()=>sessionStorage.revoked="1");
+ await p.context().setOffline(false);
+ await p.waitForFunction(()=>window.redirect==="/beta/access");
+ assert.equal(await p.evaluate(()=>window.outgoing.length),0);
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.includes("draft")))).shooters[0].scores[0]),7);
+ console.log("Offline edit stayed local after access revoked",kind);
+ await p.evaluate(()=>{delete sessionStorage.revoked;localStorage.clear()});
+ await p.reload();
+ await p.waitForFunction(()=>Object.keys(localStorage).some(k=>k.includes("draft")));
  await p.evaluate(()=>sessionStorage.expired="1");
  await p.context().setOffline(true);
  await p.reload();

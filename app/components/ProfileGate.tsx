@@ -67,7 +67,7 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
         }
       }
 
-      rememberSheet(null);
+      if (sheet) rememberSheet(null);
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (!active) return;
 
@@ -116,6 +116,7 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
       }
 
       if (accessProfile?.access_status !== "approved") {
+        rememberSheet(null);
         if (!isBetaBlockedPath(currentPath)) {
           router.replace(BETA_ACCESS_PATH);
           setReady(false);
