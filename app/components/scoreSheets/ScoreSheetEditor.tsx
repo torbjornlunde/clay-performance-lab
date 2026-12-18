@@ -692,7 +692,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   const shooterSetupOpen = !liveMode || showShootersDuringLive;
   const fullScoreTableVisible = !liveMode || showFullScoreTableDuringLive;
   const fullScoreTableOpen = liveMode ? showFullScoreTableDuringLive : undefined;
-  const resultsSummaryOpen = !liveMode || showResultsSummaryDuringLive;
+  const resultsSummaryOpen = !liveMode || showResultsSummaryDuringLive || Boolean(recoveryPrompt);
 
   useEffect(() => {
     if (lifecycleReadOnly && liveMode) setLiveMode(false);

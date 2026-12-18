@@ -122,12 +122,21 @@ localStorage.setItem(key,JSON.stringify(seed));
     assert.ok(el && !el.disabled, "Expected available action: "+label);
     el.click();
   });
+  await click("Start Field Mode");
+  assert.equal(document.querySelector(".resultsSummaryCard"),null,"Field Mode starts with results collapsed");
+  const checkReview = value => {
+    const summary=document.querySelector(".resultsSummaryCard");
+    assert.ok(summary && !summary.closest("[inert]"),"Full review is available during Field Mode");
+    assert.ok(summary.querySelector(".mobilePostCell").getAttribute("aria-label").endsWith("score "+value));
+    assert.ok(summary.querySelector(".desktopResultsTable").textContent.includes(value+"/10"));
+    assert.ok(button("Exit Field Mode").closest("[inert]"),"Scoring is paused during review");
+  };
   review="partial";
   await click("Review conflict");
   const preserved=localStorage.getItem(key);
   for(const failure of ["offline","partial"]){
     assert.ok(!button("Keep server version"),"No discard option before the server scores have loaded");
-    assert.ok(document.querySelector("input[data-score-index]").closest("[inert]"),"Review cannot silently lose edits");
+    checkReview(9);
     assert.equal(draft().shooters[0].scores[0],9);
     assert.equal(draft().synced,false);
     assert.doesNotMatch(document.body.textContent,/All changes synced/);
@@ -139,10 +148,10 @@ localStorage.setItem(key,JSON.stringify(seed));
   }
   review="complete";
   await click("Reload server version");
-  assert.equal(document.querySelector("input[data-score-index]").value,"4");
+  checkReview(4);
   assert.ok(button("Keep server version"));
   await click("Review local draft");
-  assert.equal(document.querySelector("input[data-score-index]").value,"9");
+  checkReview(9);
   assert.ok(!button("Keep server version"));
   await click("Reload server version");
   window.confirm=()=>false;
