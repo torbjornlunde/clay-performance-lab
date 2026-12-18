@@ -179,9 +179,11 @@ localStorage.setItem(key,JSON.stringify(seed));
   assert.doesNotMatch(document.body.textContent,/Isolated fixture/);
   // A synced snapshot needs a read, not an upload. Online and foreground
   // events can arrive together while the first response is still pending.
-  localStorage.setItem(key,JSON.stringify({...seed,synced:true,dirty:false}));
+  localStorage.setItem(key,JSON.stringify({...seed,updatedAt:new Date().toISOString(),synced:true,dirty:false}));
   online=false;
   await act(async()=>authListener("SIGNED_IN",{user:user()}));
+  assert.match(document.body.textContent,/last copy saved on this device/);
+  const initialWrites=updateCount;
   reads=0;
   review="delayed";
   await reconnect();
@@ -204,7 +206,7 @@ localStorage.setItem(key,JSON.stringify(seed));
   review="complete";
   await click("Retry loading");
   assert.equal(document.querySelector("input[data-score-index]").value,"4");
-  assert.equal(updateCount,4,"no server writes while loading");
+  assert.equal(updateCount,initialWrites,"no server writes while loading");
   console.log("React editor recovered the latest draft, kept in-flight edits and isolated accounts.");
   await act(async()=>root.unmount());
   window.close();
