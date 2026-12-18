@@ -10,5 +10,5 @@
       "schedule": "41 4 * * *"
     }
   ],
-  "buildCommand": "NODE_ENV=test npm run test:score-sheet-reconnect && npm run test:score-sheet-offline && npm run check:score-sheet-safety && npm run typecheck && npm run test:whats-new && npm run build"
+  "buildCommand": "node scripts/qa-recovery-suite.cjs && npm run build"
 }
