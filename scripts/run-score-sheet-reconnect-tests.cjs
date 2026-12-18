@@ -12,6 +12,7 @@ const React = require('react'), { act } = React;
 const {createRoot} = require('react-dom/client');
 const user = () => ({id:account});
 const sheetId="fixture";
+let review = "offline";
 const supabase={
   auth:{
     getSession:async()=>({data:{session:{user:user()}}}),
@@ -21,12 +22,22 @@ const supabase={
   from(table){
     const chain={
       select(){return chain},eq(){return chain},in(){return chain},gt(){return chain},not(){return chain},
-      delete(){return chain},returns(){return {data:[]}},
+      delete(){return chain},order(){return chain},
+      returns(){
+        if(review==="partial" && table==="training_score_sheet_scores")return {data:null,error:{message:"Interrupted"}};
+        if(table==="training_score_sheet_shooters")return {data:[{id:"s",shooter_name:"Example"}]};
+        if(table==="training_score_sheet_scores")return {data:[{shooter_id:"s",post_number:1,score:4}]};
+        return {data:[]};
+      },
       update(body){updateCount++;outgoing.push(body);return chain},
-      async single(){return {data:null,error:{message:"Offline"}}},
+      async single(){
+        if(review==="offline")return {data:null,error:{message:"Offline"}};
+        return {data:{id:sheetId,updated_at:"rev4",title:"Server fixture",session_type:"training",
+          session_date:"2026-09-01",discipline:"Leirduesti",number_of_posts:1,targets_per_post:10}};
+      },
       async maybeSingle(){
         if(table==="shooter_profiles")return {data:null};
-        if(updateCount===3)return {data:null}; // optimistic revision mismatch
+        if(updateCount>=3)return {data:null}; // optimistic revision mismatch
         if(updateCount===1)await new Promise(resolve=>{unlock=resolve});
         return {data:{id:sheetId,updated_at:'rev'+updateCount}};
       },
@@ -105,11 +116,53 @@ localStorage.setItem(key,JSON.stringify(seed));
   assert.equal(updateCount,3,"connection changes cannot dismiss a conflict");
   assert.equal(draft().shooters[0].scores[0],9);
   assert.equal(draft().synced,false);
+  const button = label => [...document.querySelectorAll("button")].find(el=>el.textContent.trim()===label);
+  const click = label => act(async()=>{
+    const el=button(label);
+    assert.ok(el && !el.disabled, "Expected available action: "+label);
+    el.click();
+  });
+  review="partial";
+  await click("Review conflict");
+  const preserved=localStorage.getItem(key);
+  for(const failure of ["offline","partial"]){
+    assert.ok(!button("Keep server version"),"No discard option before the server scores have loaded");
+    assert.ok(document.querySelector("input[data-score-index]").closest("[inert]"),"Review cannot silently lose edits");
+    assert.equal(draft().shooters[0].scores[0],9);
+    assert.equal(draft().synced,false);
+    assert.doesNotMatch(document.body.textContent,/All changes synced/);
+    review=failure;
+    await click("Reload server version");
+    await reconnect();
+    assert.equal(updateCount,3);
+    assert.equal(localStorage.getItem(key),preserved);
+  }
+  review="complete";
+  await click("Reload server version");
+  assert.equal(document.querySelector("input[data-score-index]").value,"4");
+  assert.ok(button("Keep server version"));
+  await click("Review local draft");
+  assert.equal(document.querySelector("input[data-score-index]").value,"9");
+  assert.ok(!button("Keep server version"));
+  await click("Reload server version");
+  window.confirm=()=>false;
+  await click("Keep server version");
+  assert.equal(localStorage.getItem(key),preserved,"cancelling keeps local scores");
+  assert.equal(updateCount,3);
   await act(async()=>{account="B"; online=false; authListener("SIGNED_IN",{user:user()})});
   assert.doesNotMatch(document.body.textContent,/Isolated fixture/);
   assert.equal(draft().ownerUserId,"A");
   await act(async()=>{account="A";authListener("SIGNED_IN",{user:user()})});
   assert.match(document.body.textContent,/Isolated fixture/);
+  await reconnect();
+  await click("Review conflict");
+  window.confirm=()=>true;
+  await click("Keep server version");
+  assert.ok(!document.querySelector(".recoveryPromptCard"));
+  assert.equal(draft().shooters[0].scores[0],4);
+  assert.equal(draft().synced,true);
+  assert.equal(draft().baseServerUpdatedAt,"rev4");
+  assert.ok(!document.querySelector("input[data-score-index]").closest("[inert]"));
   await act(async()=>authListener("SIGNED_OUT",null));
   assert.doesNotMatch(document.body.textContent,/Isolated fixture/);
   console.log("React editor recovered the latest draft, kept in-flight edits and isolated accounts.");

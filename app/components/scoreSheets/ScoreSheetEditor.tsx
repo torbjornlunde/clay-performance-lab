@@ -1032,11 +1032,20 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   }
 
   function keepServerVersion() {
-    if (!recoveryPrompt) return;
-    removeOwnedDraft(window.localStorage, kind, recoveryPrompt.draft.sheetId, owner);
+    if (!recoveryPrompt || reviewingConflictDraft || usingOfflineSnapshot) return;
+    if (!window.confirm(!effectiveSheetId
+      ? "Discard this local draft and start a new score sheet?"
+      : "Discard your unsynced local scores and keep the server version shown here?")) return;
+    if (!effectiveSheetId) removeOwnedDraft(window.localStorage, kind, recoveryPrompt.draft.sheetId, owner);
+    else if (!writeLocalDraft(true)) {
+      setErr("Could not replace the local copy. Keep this sheet open and retry.");
+      return;
+    }
     if (isNew && newLocalDraftIdRef.current) {
       removeOwnedDraft(window.localStorage, kind, `new:${newLocalDraftIdRef.current}`, owner);
     }
+    setErr("");
+    setSavedMessage("");
     setRecoveryAutosavePaused(false);
     setRecoveryPrompt(null);
     setReviewingConflictDraft(false);
@@ -1286,7 +1295,25 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     setSavedMessage("");
     setServerSnapshotPending(false);
 
-    const cachedDraft = findLocalDraft(sheetId);
+    const loadId = effectiveSheetId || sheetId;
+    const cachedDraft = findLocalDraft(loadId);
+    // A failed retry must not turn conflict review back into an editable
+    // offline session. Only complete server data can enable discard.
+    function showCachedCopy(draft: LocalScoreSheetDraft, online: boolean, changedRevision?: string | null) {
+      if (changedRevision === undefined && localSaveStatus !== "conflict" && !recoveryPrompt) {
+        restoreOfflineSnapshot(draft, online);
+        return;
+      }
+      applyLocalDraft(draft, true);
+      setRecoveryAutosavePaused(true);
+      setRecoveryPrompt({ draft, serverUpdatedAt: changedRevision ?? recoveryPrompt?.serverUpdatedAt ?? null, serverIsNewer: true });
+      setReviewingConflictDraft(true);
+      setUsingOfflineSnapshot(true);
+      setLocalDraftLoaded(true);
+      setIsOnline(online);
+      setLocalSaveStatus("conflict");
+      setLoading(false);
+    }
     const { data: sessionData } = await supabase.auth.getSession();
     const cachedUserId = sessionData.session?.user.id || null;
     if (cachedUserId && cachedUserId !== owner) return;
@@ -1294,19 +1321,19 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       draftOwnerUserId: cachedDraft.ownerUserId,
       cachedUserId: userId,
       draftScoreSheetId: cachedDraft.scoreSheetId || cachedDraft.sheetId,
-      routeScoreSheetId: sheetId,
+      routeScoreSheetId: loadId,
       draftKind: cachedDraft.sessionType,
       routeKind: kind,
     }));
 
     if (!navigator.onLine && cachedDraft && draftCanRestoreFor(cachedUserId)) {
-      restoreOfflineSnapshot(cachedDraft, false);
+      showCachedCopy(cachedDraft, false);
       return;
     }
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError && cachedDraft && draftCanRestoreFor(cachedUserId)) {
-      restoreOfflineSnapshot(cachedDraft, navigator.onLine);
+      showCachedCopy(cachedDraft, navigator.onLine);
       return;
     }
     if (!userData.user) {
@@ -1324,13 +1351,13 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       .select(
         "id,title,session_date,location,discipline,session_type,number_of_posts,targets_per_post,total_targets,expected_targets_by_post,updated_at,compak_scheme_id,compak_shooting_mode,compak_rotation_mode,competition_status,competition_finalized_at,competition_finalized_with_incomplete,competition_finalized_unscored_targets,competition_reopened_at,competition_reopen_count,programme_snapshot",
       )
-      .eq("id", sheetId)
+      .eq("id", loadId)
       .in("session_type", isCompetition ? ["competition"] : ["training", "shared_training"])
       .single<ScoreSheetRow>();
 
     if (sheetError || !sheet) {
       if (cachedDraft && draftCanRestoreFor(userData.user.id)) {
-        restoreOfflineSnapshot(cachedDraft, navigator.onLine);
+        showCachedCopy(cachedDraft, navigator.onLine);
         return;
       }
       setErr(userFacingLoadError(sheetError, `Could not load this ${areaLabel} Score Sheet right now. Check your connection and try again.`));
@@ -1341,37 +1368,26 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     const { data: shooterRows, error: shooterError } = await supabase
       .from("training_score_sheet_shooters")
       .select("id,shooter_name,display_order,total_score,linked_user_id")
-      .eq("score_sheet_id", sheetId)
+      .eq("score_sheet_id", loadId)
       .order("display_order")
       .returns<ShooterRow[]>();
 
     const { data: scoreRows, error: scoreError } = await supabase
       .from("training_score_sheet_scores")
       .select("shooter_id,post_number,score")
-      .eq("score_sheet_id", sheetId)
+      .eq("score_sheet_id", loadId)
       .returns<ScoreRow[]>();
 
     const { data: targetRows, error: targetError } = await supabase
       .from("training_score_sheet_target_results")
       .select("shooter_id,post_number,target_number,result")
-      .eq("score_sheet_id", sheetId)
+      .eq("score_sheet_id", loadId)
       .returns<TargetResultRow[]>();
 
     if (shooterError || scoreError || targetError) {
       if (cachedDraft && draftCanRestoreFor(userData.user.id)) {
         const serverIsNewer = serverChangedSinceDraft({ baseServerUpdatedAt: cachedDraft.baseServerUpdatedAt, draftUpdatedAt: cachedDraft.updatedAt, serverUpdatedAt: sheet.updated_at });
-        if (serverIsNewer) {
-          applyLocalDraft(cachedDraft, true);
-          setRecoveryAutosavePaused(true);
-          setRecoveryPrompt({ draft: cachedDraft, serverUpdatedAt: sheet.updated_at, serverIsNewer: true });
-          setUsingOfflineSnapshot(true);
-          setLocalDraftLoaded(true);
-          setLocalSaveStatus("conflict");
-          setSavedMessage("The server revision changed, but its scores could not be loaded. Local work remains saved for review and was not uploaded.");
-          setLoading(false);
-          return;
-        }
-        restoreOfflineSnapshot(cachedDraft, navigator.onLine);
+        showCachedCopy(cachedDraft, navigator.onLine, serverIsNewer ? sheet.updated_at : undefined);
         return;
       }
       setErr(userFacingLoadError(shooterError || scoreError || targetError, "Could not load the saved scores right now. Check your connection and try again."));
@@ -1470,6 +1486,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       if (!serverIsNewer) draftForScheme = draft;
     } else {
       setRecoveryAutosavePaused(false);
+      setRecoveryPrompt(null);
       setHasUnsyncedLocalDraft(false);
       setLocalSaveStatus("synced");
       setServerSnapshotPending(true);
@@ -1482,6 +1499,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     if (getDisciplineDefinition(disciplineToLoad).programmeFamily === "compak_menu") {
       await loadCompakSchemeRows(normalizeCompakSchemeId(schemeToLoad));
     }
+    setIsOnline(navigator.onLine);
     setLocalDraftLoaded(true);
     setUsingOfflineSnapshot(false);
     setLoading(false);
@@ -2800,15 +2818,18 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
         {recoveryPrompt && (
           <div className="recoveryPromptCard" role="alert">
             <div>
-              <strong>{recoveryPrompt.serverIsNewer ? "Conflict: newer server work found" : "Unsynced local scoring data found. Restore it?"}</strong>
+              <strong>{usingOfflineSnapshot ? "Could not load all server scores" : recoveryPrompt.serverIsNewer ? "Conflict: newer server work found" : "Unsynced local scoring data found. Restore it?"}</strong>
               <p className="small muted">
                 Local draft saved {new Date(recoveryPrompt.draft.updatedAt).toLocaleString()}.
-                {recoveryPrompt.serverIsNewer
+                {usingOfflineSnapshot
+                  ? " Showing your local copy for review only. Reload the server version to compare scores."
+                  : !effectiveSheetId ? " Restore it to continue scoring."
+                  : recoveryPrompt.serverIsNewer
                   ? " The saved server copy changed after this local draft was started. Local work is preserved and cannot overwrite it automatically."
                   : " Local draft appears newer than the server copy."}
               </p>
             </div>
-            {lifecycleReadOnly ? <p className="small"><strong>This server result is finalized.</strong> The local draft is preserved, but cannot sync until you explicitly reopen for correction.</p> : reviewingConflictDraft ? <div className="btns compactLiveTools">
+            {lifecycleReadOnly && !usingOfflineSnapshot ? <p className="small"><strong>This server result is finalized.</strong> The local draft is preserved, but cannot sync until you explicitly reopen for correction.</p> : reviewingConflictDraft ? <div className="btns compactLiveTools">
               <button type="button" className="secondary smallButton" onClick={() => void loadScoreSheet()} disabled={loading}>
                 Reload server version
               </button>
@@ -2817,7 +2838,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
                 {recoveryPrompt.serverIsNewer ? "Review local draft" : "Restore local draft"}
               </button>
               <button type="button" className="secondary smallButton" onClick={keepServerVersion}>
-                Keep server version
+                {!effectiveSheetId ? "Discard local draft" : "Keep server version"}
               </button>
             </div>}
           </div>
@@ -3001,7 +3022,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
           </section>
         )}
 
-        {!lifecycleReadOnly && <div onChangeCapture={() => setHasUserEditedSinceHydration(true)}>
+        {!lifecycleReadOnly && <div inert={Boolean(recoveryPrompt)} onChangeCapture={() => setHasUserEditedSinceHydration(true)}>
         {liveMode && (
           <details className="compactMoreActions">
             <summary>Options</summary>
@@ -4272,7 +4293,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
           {!lifecycleReadOnly && <button type="button" onClick={() => save()} disabled={saving || recoveryBlocksSync}>
             {saving ? "Saving..." : `Save ${areaLabel} Score Sheet`}
           </button>}
-          {isCompetition && !lifecycleReadOnly && !isNew && <button type="button" className="secondary" onClick={() => { setAllowIncompleteFinalization(false); setShowFinalizationReview(true); }}>Review &amp; finalize</button>}
+          {isCompetition && !lifecycleReadOnly && !isNew && <button type="button" className="secondary" disabled={recoveryBlocksSync} onClick={() => { setAllowIncompleteFinalization(false); setShowFinalizationReview(true); }}>Review &amp; finalize</button>}
           <Link href="/dashboard" className="button secondary">
             Dashboard
           </Link>

@@ -59,7 +59,7 @@ assert.ok(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, hasUns
 
 const editor = readFileSync("app/components/scoreSheets/ScoreSheetEditor.tsx", "utf8");
 assert.match(editor, /ownerUserId:\s*owner,/, "offline snapshots are bound to the current user");
-assert.match(editor, /restoreOfflineSnapshot\(cachedDraft,[\s\S]*setLocalDraftLoaded\(true\)/, "reload can hydrate the editor from the device snapshot");
+assert.match(editor, /showCachedCopy\(cachedDraft,[\s\S]*setLocalDraftLoaded\(true\)/, "reload can hydrate the editor from the device snapshot");
 assert.match(editor, /document\.addEventListener\("visibilitychange", handleVisibilityChange\)/, "foreground return attempts reconnect sync");
 assert.match(editor, /setLocalSaveStatus\("conflict"\)/, "stale revisions have a distinct conflict state");
 assert.match(editor, /function reviewSyncConflict\(\)[\s\S]*setRecoveryAutosavePaused\(true\)[\s\S]*writeLocalDraft\(false\)[\s\S]*loadScoreSheet\(\)/, "conflict review preserves the local draft before loading the server version into recovery");
