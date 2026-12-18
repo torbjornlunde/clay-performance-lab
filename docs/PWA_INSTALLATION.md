@@ -27,7 +27,9 @@ On supported Android browsers, the Settings page can show an **Install app** act
 
 ## Offline limitations
 
-A full online navigation to an existing Training or Competition score sheet can cache its page shell and static assets. An in-app transition alone might not cache the document. New sheets, data API calls, Supabase responses and AI routes are excluded from this cache.
+Open an existing Training or Competition score sheet while online. After the profile check, the app asks the service worker to prepare the page even when you opened it from a list. Preparation runs in the background. It requests the page without credentials and saves the document only after the referenced Next.js scripts and styles are available. New sheets, data API calls, Supabase responses and AI routes are excluded from this preparation.
+
+Keep the tab open. A lost connection before preparation finishes, disabled browser storage or a full cache can prevent reloading. Saving a score on the device and preparing the page are separate operations.
 
 After an approved profile check, the last eligible sheet can reopen offline in the same tab with its matching local draft and the same unexpired session. A different account, refreshed credentials, blocked storage, or a missing shell may require a connection. Treat this as recovery for a previously loaded sheet. Opening the app from scratch offline is outside this guarantee.
 
