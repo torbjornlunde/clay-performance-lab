@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -59,7 +59,7 @@ import {
   scoreSheetKindFromDraft,
   shouldAgeOutSyncedDraft,
 } from "@/lib/scoreSheets/drafts";
-import ScoreSheetAccount from "./ScoreSheetAccount";
+import ScoreSheetAccount, { OfflineSheetOwner } from "./ScoreSheetAccount";
 import { deleteScoreSheetConfirmation, serverChangedSinceDraft, syncActionLabel, syncBlockedByRecovery, targetResultIdsToDelete } from "@/lib/scoreSheets/liveSafety";
 import { parseScoreSheetKind, scoreSheetKindLabel, type ScoreSheetKind } from "@/lib/scoreSheets/kind";
 import { canSaveTrainingScoreSheet } from "@/lib/scoreSheets/policy";
@@ -508,6 +508,8 @@ export default function ScoreSheetEditor({ kind }: { kind: "training" | "competi
 }
 
 function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "competition" }) {
+  const localOnly = useContext(OfflineSheetOwner) !== null;
+  const wasLocalOnly = useRef(localOnly);
   const isCompetition = kind === "competition";
   const areaLabel = isCompetition ? "Competition" : "Training";
   const areaLabelLower = isCompetition ? "competition" : "training";
@@ -1161,6 +1163,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   // Browser events must read the last committed render, even if the
   // pending flag stayed true across many subsequent target edits.
   const attemptReconnect = useEffectEvent(() => {
+    if (localOnly) return;
     const online = navigator.onLine;
     setIsOnline(online);
     if (loadFailure || readInFlight.current) return;
@@ -1182,6 +1185,8 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
     }
   });
   useEffect(() => {
+    if (wasLocalOnly.current && !localOnly) attemptReconnect();
+    wasLocalOnly.current = localOnly;
     function handleOnline() {
       attemptReconnect();
     }
@@ -1200,7 +1205,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       window.removeEventListener("offline", handleOffline);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, []);
+  }, [localOnly]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1356,7 +1361,8 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       routeKind: kind,
     }));
 
-    if (!navigator.onLine && cachedDraft && draftCanRestoreFor(cachedUserId)) {
+    if (localOnly && (!cachedDraft || !draftCanRestoreFor(cachedUserId))) throw new Error("Auth session unavailable");
+    if ((localOnly || !navigator.onLine) && cachedDraft && draftCanRestoreFor(cachedUserId)) {
       showCachedCopy(cachedDraft, false);
       return;
     }
@@ -2331,7 +2337,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
       setSavedMessage("The server was not changed because the local recovery copy could not be stored.");
       return null;
     }
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (localOnly || (typeof navigator !== "undefined" && !navigator.onLine)) {
       setIsOnline(false);
       if (localDraftSaved) {
         setLocalSaveStatus("offline");
@@ -2600,7 +2606,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
 
   async function finalizeCompetition() {
     if (!isCompetition || !effectiveSheetId || !lastKnownServerUpdatedAt) return;
-    if (!isOnline || !navigator.onLine) {
+    if (localOnly || !isOnline || !navigator.onLine) {
       setIsOnline(false);
       setErr("Connect to the internet and sync this score sheet before finalizing.");
       return;
@@ -2616,7 +2622,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
 
   async function reopenCompetition() {
     if (!isCompetition || !effectiveSheetId || !lastKnownServerUpdatedAt) return;
-    if (!isOnline || !navigator.onLine) {
+    if (localOnly || !isOnline || !navigator.onLine) {
       setIsOnline(false);
       setErr("Reopening is server-authoritative and requires an internet connection.");
       return;
@@ -2630,6 +2636,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   }
 
   async function deleteTrainingScoreSheet() {
+    if (localOnly) { setErr("Reconnect before deleting a score sheet."); return; }
     if (lifecycleReadOnly) { setErr("Reopen this finalized result before deleting it."); return; }
     const sheetToDelete = effectiveSheetId;
     if (!sheetToDelete) return;
@@ -2676,6 +2683,7 @@ function AccountEditor({ owner, kind }: { owner: string; kind: "training" | "com
   }
 
   async function createCopiedRound(changeDiscipline: boolean) {
+    if (localOnly) { setErr("Reconnect before copying a round."); return; }
     setErr("");
     setSavedMessage("");
     const savedCurrentId = await save({ navigate: false, reload: false });

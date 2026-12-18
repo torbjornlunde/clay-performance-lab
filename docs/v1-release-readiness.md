@@ -191,3 +191,11 @@ The three 17 December SQL files use the versions assigned on application by Supa
 ### December 17 production search after #366
 
 Production READY at `a1fbce95e6f53596da91e4bc6851d10f63c711d8`. In six signed-in searches, each year returned the same review count and the same compared source links and winner lines on both attempts. The two searches per year returned 32 previews for 2026, 16 for 2025 and 14 for 2024. Time from click to available search control was roughly 3.3–4.7 seconds. Previous results and continuation disappeared after changing year. One explicit continuation in 2024 brought the review count to 23, reported additional lists and paused again. No results were saved. Preview counts do not establish full source coverage or eligibility for automatic import.
+
+### December 18 score sheet and export checks
+
+Production #372 fixed Office font ordering, timestamp display and Unicode text boundaries. The 12-sheet synthetic workbook passed three Microsoft Open XML validation profiles and an independent cell comparison. Native Windows Excel and mobile Numbers still need interactive checks.
+
+Production #373 coalesced duplicate reads and blocked editing after incomplete loads without a usable draft. The mounted editor and isolated Chromium checks used synthetic accounts. Training and Competition passed the reconnect and retry interactions at 320, 375, 390, 430 and 1280 pixels in both themes. All 75 commands and the production build passed.
+
+A separate loopback Chromium test then reloaded a cached document through the actual service worker, profile gate, account boundary and editor. With a mocked backend and no network, the old gate requested login. The revised gate restored the owned score with zero sheet reads on both routes. Reconnection checked access. When access was revoked after an offline edit from 4 to 7, the local 7 survived and the fixture received zero parent updates. Expired and different sessions did not open the sheet. This test used a synthetic shell and a previously controlled navigation. Real devices, app-router transitions, true session refresh and suspension are still open.
