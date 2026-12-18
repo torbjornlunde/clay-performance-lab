@@ -6,7 +6,7 @@ const data={...empty,exportOwnerId:'own',practiceLogs:[{id:'p',owner_user_id:'ow
 const wb=ex.createUserDataWorkbook(data),sheet=name=>wb.sheets.find(s=>s.name===name);
 assert.equal(wb.sheets.length,13);assert.equal(sheet('Export checks').rows.length,2);assert.equal(sheet('Practice logs').rows.length,1);assert.equal(sheet('Practice logs').rows[0]['Recorded hits'],null);assert.equal(sheet('Practice logs').rows[0]['Hit %'],null);assert.equal(sheet('Sheet scores').rows.length,1);assert.equal(sheet('Sheet scores').rows[0]['Hit %'],null);assert.equal(sheet('Sheet targets').rows.length,1);assert.equal(sheet('Scorecard imports').rows.length,1);assert(!JSON.stringify(wb).includes('FOREIGN-PRIVATE'));assert(!JSON.stringify(wb).includes('foreign-shooter'));assert.throws(()=>ex.createUserDataWorkbook({...empty,practiceLogs:[]}),/owner identity/);
 assert.equal(ex.createUserDataWorkbook(empty).sheets.length,6,'original six-sheet API/fixture stays valid');
-const oversized='🙂'.repeat(20000)+' ÆØÅ 日本語';const long=ex.createUserDataWorkbook({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]});const chunks=long.sheets.find(s=>s.name==='Long text').rows;assert(chunks.every(r=>r.Text.length<=30000));assert.equal(chunks.map(r=>r.Text).join(''),oversized);assert(chunks.every(r=>r.Worksheet==='Practice logs'&&r.Row===2&&r.Column==='Notes'));assert.match(long.sheets.find(s=>s.name==='Practice logs').rows[0].Notes,/See Long text/);
+const oversized='🙂'.repeat(20000)+' ÆØÅ 日本語 \uE0001f642. & <text>';const long=ex.createUserDataWorkbook({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]});const chunks=long.sheets.find(s=>s.name==='Long text').rows;assert(chunks.every(r=>r.Text.length<=30000));assert.equal(chunks.map(r=>r.Text).join(''),oversized);assert(chunks.every(r=>r.Worksheet==='Practice logs'&&r.Row===2&&r.Column==='Notes'));assert.match(long.sheets.find(s=>s.name==='Practice logs').rows[0].Notes,/See Long text/);
 (async()=>{
  const Excel=require('exceljs'),book=new Excel.Workbook();const bytes=await ex.createUserDataXlsx(data);
  const zip=await require('jszip').loadAsync(bytes);
@@ -22,11 +22,9 @@ const oversized='🙂'.repeat(20000)+' ÆØÅ 日本語';const long=ex.createUse
  assert(summary.getColumn(2).width>=22);
  assert.equal(summary.getCell('B16').alignment.wrapText,true);
  const largeBook=new Excel.Workbook();
- const big=await ex.createUserDataXlsx({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]});
- const xml=await (await require("jszip").loadAsync(big)).file("xl/sharedStrings.xml").async("string");
- console.log("UTF8",xml.includes(chunks[0].Text),xml.includes(chunks[1].Text),xml.includes("\ufffd"),xml.match(/🙂/gu)?.length);
- await largeBook.xlsx.load(big);
- const values=largeBook.getWorksheet('Long text').getColumn(6).values.slice(2);console.log("CHUNKS",values.map((x,i)=>[x.length,x===chunks[i].Text,x.indexOf('\ufffd'),x.slice(-12)]));
+ await largeBook.xlsx.load(await ex.createUserDataXlsx({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]}));
+ const recovered=largeBook.getWorksheet('Long text').getColumn(6).values.slice(2).join('');
+ assert(recovered===oversized,'complete Unicode notes survive the serialized XLSX round trip');
  // Exercise actual spreadsheet cells, including real zero, missing and contradictory posts.
  const mixed={...data,
    sheetScores:[0,0,7,2,7].map((score,i)=>({...data.sheetScores[0],id:'post'+i,post_number:i+1,score})),

@@ -521,26 +521,41 @@ export async function exportUserDataToExcel(
 const timestampHeaders = new Set(["Created at", "Imported at", "Updated at", "Upgraded at", "Finalized at"]);
 const dateHeaders = new Set(["Date", "Session date"]);
 
+// JSZip can split a UTF-16 surrogate pair when ExcelJS streams shared
+// strings in 16 KiB blocks. Protect non-BMP characters (and the escape
+// character itself) until the complete XML can be encoded as UTF-8.
+const escapeMarker = "\uE000";
+function protectText(value: string) {
+  return value.replace(/[\uE000\u{10000}-\u{10FFFF}]/gu, char =>
+    escapeMarker + char.codePointAt(0)!.toString(16) + ".");
+}
+
 // ExcelJS 4.4 emits its default Calibri font out of sequence for the
 // Office Open XML validator. Only change that exact generated font.
 // JSZip reuses the compressed worksheet entries without parsing their data.
-async function normalizeExcelFont(bytes: ArrayBuffer) {
+async function finalizeExcelPackage(bytes: ArrayBuffer, restoreText: boolean) {
   const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(bytes);
   const styles = zip.file("xl/styles.xml");
-  if (!styles) return bytes;
-  const xml = await styles.async("string");
+  const xml = await styles?.async("string");
   const original = '<font><color theme="1"/><family val="2"/><scheme val="minor"/><sz val="11"/><name val="Calibri"/></font>';
   const ordered = '<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>';
-  if (!xml.includes(original)) return bytes;
-  zip.file("xl/styles.xml", xml.replace(original, ordered));
-  return zip.generateAsync({ type: "arraybuffer", compression: "DEFLATE" });
+  if (xml?.includes(original)) zip.file("xl/styles.xml", xml.replace(original, ordered));
+  if (restoreText) {
+    const strings = zip.file("xl/sharedStrings.xml");
+    if (!strings) throw new Error("Missing Excel shared strings.");
+    const text = new TextDecoder().decode(await strings.async("uint8array"));
+    const restored = text.replace(/\uE000([0-9a-f]{4,6})\./g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
+    zip.file("xl/sharedStrings.xml", new TextEncoder().encode(restored));
+  }
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
 export async function createUserDataXlsx(input: ExportUserDataInput) {
   const { default: ExcelJS } = await import("exceljs");
   const data = createUserDataWorkbook(input);
   const workbook = new ExcelJS.Workbook();
+  let restoreText = false;
   for (const sheet of data.sheets) {
     const worksheet = workbook.addWorksheet(sheet.name);
     worksheet.columns = sheet.headers.map((header) => {
@@ -553,6 +568,11 @@ export async function createUserDataXlsx(input: ExportUserDataInput) {
         const value = row[header] ?? null;
         if ((dateHeaders.has(header) || timestampHeaders.has(header)) && typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) {
           const date = new Date(value); if (Number.isFinite(date.getTime())) return date;
+        }
+        if (typeof value === "string") {
+          const safe = protectText(value);
+          if (safe !== value) restoreText = true;
+          return safe;
         }
         return ["Performance %", "Hit %"].includes(header) && typeof value === "number" ? value / 100 : value;
       }));
@@ -574,7 +594,7 @@ export async function createUserDataXlsx(input: ExportUserDataInput) {
     worksheet.views = [{ state: "frozen", ySplit: 1 }];
     worksheet.getRow(1).font = { bold: true };
   }
-  return normalizeExcelFont(await workbook.xlsx.writeBuffer());
+  return finalizeExcelPackage(await workbook.xlsx.writeBuffer(), restoreText);
 }
 
 export function exportFileName(date = new Date()) {
