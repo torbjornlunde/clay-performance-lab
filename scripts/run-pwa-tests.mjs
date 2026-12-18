@@ -169,3 +169,56 @@ network=null; failOpen=true;
 assert.equal((await request('/training-score-sheets/'+persistedSheetId)).status,503);
 assert.equal((await request('/dashboard')).status,503);
 assert.equal(request('https://other.test/offline.html','cors'),undefined);
+
+// Test in-app transitions separately from full navigation and page prefetches.
+const prepared = new Map(), fetched = [], messages = {};
+let badPage = "", failAsset = false;
+runInNewContext(sw, {
+  self: { location: { origin }, addEventListener(name, fn) { messages[name] = fn; } },
+  URL, Request, Response,
+  caches: { async open() { return {
+    match: async req => prepared.get(req.url),
+    put: async (req, res) => { prepared.set(req.url, res); },
+  }; } },
+  async fetch(req) {
+    assert.equal(req.credentials, "omit");
+    assert.equal(req.redirect, "error");
+    fetched.push(req.url);
+    const asset = req.url.includes("/_next/static/");
+    if (asset && failAsset) throw new Error("lost connection");
+    const body = '<script src="/_next/static/chunks/app.js"></script><link href="/_next/static/styles.css"><script src="/_next/static/../../api/private.js"></script><script src="https://other.test/script.js"></script>';
+    return {
+      status: badPage === "denied" ? 403 : 200, type:"basic", redirected: badPage === "login",
+      headers: { get: () => badPage === "rsc" ? "text/x-component" : "text/html; charset=utf-8" },
+      clone: () => ({text: async () => body}),
+    };
+  },
+});
+function prepare(path, source = origin) {
+  let job;
+  messages.message({origin:source, data:{type:"prepare-score-sheet",path},waitUntil(value){job=value;}});
+  return job;
+}
+const train = "/training-score-sheets/" + persistedSheetId;
+const compete = "/competition-score-sheets/" + persistedSheetId;
+for (const path of ["/training-score-sheets/new",train+"?token=test",train+"/result","//host.test"+train,"/api/private","/dashboard",null]){
+  assert.equal(prepare(path),undefined);
+}
+assert.equal(prepare(train,"https://other.test"),undefined);
+assert.equal(fetched.length,0);
+for (badPage of ["login","denied","rsc"]) {
+  await prepare(train);
+  assert.equal(prepared.size,0);
+}
+badPage = ""; failAsset = true;
+await prepare(train);
+assert.equal(prepared.size,0,"an incomplete download does not replace a saved page");
+failAsset = false;
+fetched.length=0;
+await Promise.all([prepare(train),prepare(train)]);
+assert.deepEqual(fetched,[origin+train,origin+"/_next/static/chunks/app.js",origin+"/_next/static/styles.css"]);
+assert.equal(prepared.size,3);
+await prepare(compete);
+assert.equal(fetched.length,4,"shared assets already on the device are reused");
+assert(prepared.has(origin+compete));
+console.log("In-app score sheet preparation passed: scoped document, assets, failures, reuse and concurrent requests.");

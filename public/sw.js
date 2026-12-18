@@ -60,6 +60,52 @@ async function rememberAsset(request, response) {
   }
 }
 
+// An in-app transition loads React data instead of a navigation document.
+// Prepare only the public HTML shell and its immutable scripts and styles.
+// Never cache the React payload, an API response or a redirect as a page.
+const preparingSheets = new Map();
+
+async function prepareSheet(url) {
+  const cache = await caches.open(STATIC_CACHE);
+  const options = { credentials: "omit", mode: "same-origin", redirect: "error" };
+  const request = new Request(url.href, { ...options, headers: { Accept: "text/html" } });
+  const page = await fetch(request);
+  if (page.status !== 200 || page.type !== "basic" || page.redirected ||
+      !/^text\/html\b/i.test(page.headers.get("Content-Type") || "")) return;
+
+  const html = await page.clone().text();
+  const assets = new Set();
+  for (const [, path] of html.matchAll(/\b(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)) {
+    const asset = new URL(path.replaceAll("&amp;", "&"), url);
+    if (isStaticAppShellAsset(asset)) assets.add(asset.href);
+  }
+  if (!assets.size) return;
+  // Keep the previous shell until all assets for its replacement are available.
+  await Promise.all(Array.from(assets, async href => {
+    const resource = new Request(href, options);
+    if (await cache.match(resource)) return;
+    const response = await fetch(resource);
+    if (response.status !== 200 || response.type !== "basic" || response.redirected) throw new Error("Asset unavailable");
+    await cache.put(resource, response);
+  }));
+  await cache.put(request, page);
+}
+
+self.addEventListener("message", event => {
+  if (event.origin !== self.location.origin || event.data?.type !== "prepare-score-sheet") return;
+  const path = event.data.path;
+  if (typeof path !== "string" || !/^\/(training|competition)-score-sheets\/[0-9a-f-]{36}\/?$/i.test(path)) return;
+  const url = new URL(path, self.location.origin);
+  if (!isScoreSheetRoute(url)) return;
+  if (!preparingSheets.has(path)) {
+    const task = prepareSheet(url).catch(() => {
+      // Preparing an offline copy must never interrupt the active editor.
+    }).finally(() => preparingSheets.delete(path));
+    preparingSheets.set(path, task);
+  }
+  event.waitUntil(preparingSheets.get(path));
+});
+
 async function offlineFallback() {
   return (await cachedAsset("/offline.html")) || new Response("Offline. Reconnect to open this page.", {
     status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" },

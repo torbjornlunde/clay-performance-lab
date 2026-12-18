@@ -1,9 +1,11 @@
 const http=require('node:http'),assert=require('node:assert/strict'),pw=require('playwright-core'),next=require("next");
-const base="http://127.0.0.1:4118", id="123e4567-e89b-42d3-a456-426614174000",owner="123e4567-e89b-42d3-a456-426614174001";
+let base="http://127.0.0.1:4118", id="123e4567-e89b-42d3-a456-426614174000",owner="123e4567-e89b-42d3-a456-426614174001";
 const user={id:owner,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{}};
 const session={user,access_token:"local-fixture",token_type:"bearer",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,refresh_token:"fixture"};
-let kind="training", writes=0;
+let kind="training", writes=0, cut=false, blocked=0, legacy=true;
+const before=require('node:fs').readFileSync('scripts/qa-old-worker.txt');
 const api=http.createServer((req,res)=>{
+ if(cut){req.socket.destroy();return}
  const u=new URL(req.url,base),table=u.pathname.split('/').pop();
  res.setHeader("Access-Control-Allow-Origin",base);
  res.setHeader("Access-Control-Allow-Headers",req.headers["access-control-request-headers"]||"*");
@@ -26,10 +28,19 @@ async function main(){
  await new Promise(ok=>api.listen(4119,'127.0.0.1',ok));
  const app=next({dev:false,hostname:'127.0.0.1',port:4118});await app.prepare();
  const handle=app.getRequestHandler();
- const server=http.createServer((q,r)=>handle(q,r));await new Promise(ok=>server.listen(4118,'127.0.0.1',ok));
+ const server=http.createServer((q,r)=>{
+   if(cut){blocked++;q.socket.destroy();return}
+   if(legacy&&q.url==="/sw.js"){r.setHeader("Content-Type","application/javascript");r.end(before);return}
+   handle(q,r)
+ });
+ await new Promise(ok=>server.listen(4118,"127.0.0.1",ok));
  const chrome=(await import(require('node:url').pathToFileURL(require.resolve('@sparticuz/chromium')).href)).default;
  const browser=await pw.chromium.launch({args:chrome.args,executablePath:await chrome.executablePath(),headless:true});
- const p=await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true});
+ for(legacy of [true,false]){
+ base=legacy?"http://127.0.0.1:4118":"http://127.0.0.1:4120";
+ const alt=legacy?null:http.createServer((q,r)=>{if(cut){blocked++;q.socket.destroy();return}handle(q,r)});
+ if(alt)await new Promise(ok=>alt.listen(4120,"127.0.0.1",ok));
+ const p=global.page||(global.page=await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true}));
  p.setDefaultTimeout(12000);
  p.on("pageerror",e=>console.log("browser error",e.message.slice(0,120)));
  p.on("requestfailed",r=>{if(r.resourceType()==="script"||r.resourceType()==="stylesheet")console.log("missing asset",new URL(r.url()).pathname)});
@@ -51,17 +62,27 @@ async function main(){
  const details=await p.evaluate(async target=>({soft:!!window.viaList,cache:!!(await caches.match(target)),marker:!!sessionStorage.getItem("cpl:offline-sheet:v1"),width:document.documentElement.scrollWidth-innerWidth}),target);
  console.log("BEFORE RELOAD",kind,JSON.stringify(details));
  assert(details.marker);
+ cut=true;blocked=0;
  await p.context().setOffline(true);
  await p.reload({waitUntil:"domcontentloaded"});
  await p.waitForFunction(()=>document.querySelector("input[data-score-index]")?.value==="4"||document.body.innerText.includes("offline"),null,{timeout:8500}).catch(()=>{});
  console.log("AFTER RELOAD",kind,await p.evaluate(()=>[navigator.onLine,document.querySelector("input[data-score-index]")?.value,document.body.innerText.slice(0,94)]));
- assert.equal(await p.evaluate(()=>document.querySelector("input[data-score-index]")?.value),"4");
+ const score=await p.evaluate(()=>document.querySelector("input[data-score-index]")?.value);
+ console.log("RESULT",legacy?"old":"new",kind,score||"no score","blocked requests",blocked);
+ cut=false;
  await p.context().setOffline(false);
+ if(legacy){assert.equal(score,undefined);continue}
+ assert.equal(score,"4");
+ assert(details.cache);
+ assert(details.soft);
+ assert.equal(details.width,0);
  await p.waitForFunction(()=>document.body.innerText.includes("All changes synced"));
  assert.equal(writes,0);
  console.log("PASS",kind);
  }
  }catch(e){console.log("FAILED",new URL(p.url()).pathname,await p.evaluate(()=>document.body.innerText.slice(0,210)).catch(()=>"unavailable"));throw e}
- finally{await browser.close();server.close();api.close();await app.close()}
+ finally{if(alt)alt.close()}
+ }
+ await browser.close();server.close();api.close();await app.close()
 }
 main().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})
