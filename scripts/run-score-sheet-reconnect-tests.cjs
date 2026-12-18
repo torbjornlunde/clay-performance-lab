@@ -12,7 +12,8 @@ const React = require('react'), { act } = React;
 const {createRoot} = require('react-dom/client');
 const user = () => ({id:account});
 const sheetId="fixture";
-let review = "offline";
+let routeId=sheetId;
+let review = "offline", reads = 0, releaseRead;
 const supabase={
   auth:{
     getSession:async()=>({data:{session:{user:user()}}}),
@@ -31,6 +32,9 @@ const supabase={
       },
       update(body){updateCount++;outgoing.push(body);return chain},
       async single(){
+        reads++;
+        if(review==="delayed" && reads===1)await new Promise(resolve=>{releaseRead=resolve});
+        if(review==="throw")throw new TypeError("Connection interrupted");
         if(review==="offline")return {data:null,error:{message:"Offline"}};
         return {data:{id:sheetId,updated_at:"rev4",title:"Server fixture",session_type:"training",
           session_date:"2026-09-01",discipline:"Leirduesti",number_of_posts:1,targets_per_post:10}};
@@ -47,7 +51,7 @@ const supabase={
   }
 };
 const overrides={
-  'next/link':'a','next/navigation':{useParams:()=>({id:sheetId}),useRouter:()=>({}),useSearchParams:()=>new URLSearchParams()},
+  'next/link':'a','next/navigation':{useParams:()=>({id:routeId}),useRouter:()=>({}),useSearchParams:()=>new URLSearchParams()},
   '@/lib/supabase/client':{supabase},'@/lib/analytics':{recordAnalyticsEvent(){}},
   '@/hooks/useScreenWakeLock':{useScreenWakeLock:()=>({setEnabled(){}})},
   '@/app/components/scoreSheets/ShooterIdentityPicker':()=>null,
@@ -174,6 +178,63 @@ localStorage.setItem(key,JSON.stringify(seed));
   assert.ok(!document.querySelector("input[data-score-index]").closest("[inert]"));
   await act(async()=>authListener("SIGNED_OUT",null));
   assert.doesNotMatch(document.body.textContent,/Isolated fixture/);
+  // A synced snapshot needs a read, not an upload. Online and foreground
+  // events can arrive together while the first response is still pending.
+  localStorage.setItem(key,JSON.stringify({...seed,updatedAt:new Date().toISOString(),synced:true,dirty:false}));
+  online=false;
+  await act(async()=>authListener("SIGNED_IN",{user:user()}));
+  assert.match(document.body.textContent,/last copy saved on this device/);
+  const initialWrites=updateCount;
+  reads=0;
+  review="delayed";
+  await reconnect();
+  const concurrentReads=reads;
+  await act(async()=>releaseRead());
+  assert.equal(draft().shooters[0].scores[0],4);
+  await act(async()=>authListener("SIGNED_OUT",null));
+  localStorage.removeItem(key);
+  review="partial";
+  await act(async()=>authListener("SIGNED_IN",{user:user()}));
+  const blankEditor=Boolean(document.querySelector(".trainingScoreSheetCard"));
+  console.log("Refresh reads:",concurrentReads,"editor after incomplete load:",blankEditor);
+  assert.equal(concurrentReads,1,"simultaneous foreground and reconnect must share a single refresh");
+  assert.equal(blankEditor,false,"a failed initial read cannot expose a blank editable score sheet");
+  assert.equal(localStorage.getItem(key),null);
+  assert.doesNotMatch(document.body.textContent,/All changes synced/);
+  review="throw";
+  await click("Retry loading");
+  assert.ok(button("Retry loading"));
+  review="complete";
+  await click("Retry loading");
+  assert.equal(document.querySelector("input[data-score-index]").value,"4");
+  await act(async()=>authListener("SIGNED_OUT",null));
+  const storage=Object.getOwnPropertyDescriptor(window,"localStorage");
+  const preservedCopy=localStorage.getItem(key);
+  Object.defineProperty(window,"localStorage",{configurable:true,get(){throw new window.DOMException("Blocked","SecurityError")}});
+  await act(async()=>authListener("SIGNED_IN",{user:user()}));
+  assert.ok(button("Retry loading"));
+  assert.equal(localStorage.getItem(key),preservedCopy);
+  Object.defineProperty(window,"localStorage",storage);
+  await click("Retry loading");
+  assert.equal(document.querySelector("input[data-score-index]").value,"4");
+  await act(async()=>authListener("SIGNED_OUT",null));
+  // If a new-sheet pointer cannot be read, don't replace an existing draft.
+  routeId="new";
+  const pointer="training_score_sheet_new_local_draft_id:A";
+  const newKey="training_score_sheet_draft:new:local";
+  const pending=JSON.stringify({...seed,sheetId:"new:local",scoreSheetId:null,shooters:[{localId:"s",name:"Example",scores:[7]}]});
+  localStorage.setItem(pointer,"local");
+  localStorage.setItem(newKey,pending);
+  Object.defineProperty(window,"localStorage",{configurable:true,get(){throw new window.DOMException("Blocked","SecurityError")}});
+  await act(async()=>authListener("SIGNED_IN",{user:user()}));
+  assert.ok(button("Retry loading"));
+  assert.ok(!document.querySelector(".trainingScoreSheetCard"));
+  Object.defineProperty(window,"localStorage",storage);
+  await click("Retry loading");
+  assert.equal(localStorage.getItem(newKey),pending);
+  await click("Restore local draft");
+  assert.equal(document.querySelector("input[data-score-index]").value,"7");
+  assert.equal(updateCount,initialWrites,"no server writes while loading");
   console.log("React editor recovered the latest draft, kept in-flight edits and isolated accounts.");
   await act(async()=>root.unmount());
   window.close();
