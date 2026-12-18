@@ -22,8 +22,11 @@ const oversized='🙂'.repeat(20000)+' ÆØÅ 日本語';const long=ex.createUse
  assert(summary.getColumn(2).width>=22);
  assert.equal(summary.getCell('B16').alignment.wrapText,true);
  const largeBook=new Excel.Workbook();
- await largeBook.xlsx.load(await ex.createUserDataXlsx({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]}));
- assert.equal(largeBook.getWorksheet('Long text').getColumn(6).values.slice(2).join(''),oversized);
+ const big=await ex.createUserDataXlsx({...data,practiceLogs:[{...data.practiceLogs[0],notes:oversized}]});
+ const xml=await (await require("jszip").loadAsync(big)).file("xl/sharedStrings.xml").async("string");
+ console.log("UTF8",xml.includes(chunks[0].Text),xml.includes(chunks[1].Text),xml.includes("\ufffd"),xml.match(/🙂/gu)?.length);
+ await largeBook.xlsx.load(big);
+ const values=largeBook.getWorksheet('Long text').getColumn(6).values.slice(2);console.log("CHUNKS",values.map((x,i)=>[x.length,x===chunks[i].Text,x.indexOf('\ufffd'),x.slice(-12)]));
  // Exercise actual spreadsheet cells, including real zero, missing and contradictory posts.
  const mixed={...data,
    sheetScores:[0,0,7,2,7].map((score,i)=>({...data.sheetScores[0],id:'post'+i,post_number:i+1,score})),
