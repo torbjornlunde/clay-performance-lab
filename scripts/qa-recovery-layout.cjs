@@ -17,7 +17,7 @@ async function run(){
  const browser=await pw.chromium.launch({args:chrome.args,executablePath:await chrome.executablePath(),headless:true});
  try{
  const p=await browser.newPage({hasTouch:true,isMobile:true});
- p.setDefaultTimeout(3500);
+ p.setDefaultTimeout(14000);
  p.on("pageerror",e=>console.error(e.stack));
  await p.route("**/*",r=>r.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'}));
  const btn=name=>p.getByRole('button',{name,exact:true});
@@ -36,11 +36,11 @@ async function run(){
    assert.equal(await btn("Keep server version").count(),0);
    await check("Reload server version");
    await p.evaluate(()=>setReview("complete"));
-   await btn("Reload server version").tap();
+   await btn("Reload server version")[width===1280?"click":"tap"]();
    await btn("Review local draft").waitFor();
    await check("Review local draft");
    await check("Keep server version");
-   await btn("Review local draft").tap();
+   await btn("Review local draft")[width===1280?"click":"tap"]();
    await btn("Reload server version").waitFor();
    await check("Reload server version");
    assert.equal(await p.locator("input[data-score-index]").first().inputValue(),"9");

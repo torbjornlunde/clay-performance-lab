@@ -10,5 +10,5 @@
       "schedule": "41 4 * * *"
     }
   ],
-  "buildCommand": "bash scripts/qa-browser-run.sh"
+  "buildCommand": "NODE_ENV=test npm run test:score-sheet-reconnect && bash scripts/qa-browser-run.sh"
 }
