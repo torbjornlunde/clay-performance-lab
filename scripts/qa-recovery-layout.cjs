@@ -18,13 +18,13 @@ async function run(){
  try{
  const p=await browser.newPage({hasTouch:true,isMobile:true});
  p.setDefaultTimeout(3500);
- p.on("pageerror",e=>console.error(e.message));
+ p.on("pageerror",e=>console.error(e.stack));
  await p.route("**/*",r=>r.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'}));
  const btn=name=>p.getByRole('button',{name,exact:true});
  for(const kind of ["training","competition"])for(const width of [320,375,390,430,1280])for(const theme of ["dark","light"]){
    await p.setViewportSize({width,height:width===320?568:840});
    await p.goto("https://example.test/");
-   await p.evaluate(([k,t])=>{window.kind=k;document.documentElement.dataset.theme=t;localStorage.clear()},[kind,theme]);
+   await p.evaluate(([k,t])=>{window.process={env:{NODE_ENV:'production'}};window.kind=k;document.documentElement.dataset.theme=t;localStorage.clear()},[kind,theme]);
    for(const path of ["app/globals.css","app/beta-admin-theme.css"])await p.addStyleTag({path});
    await p.addScriptTag({content:bundle.outputFiles[0].text});
    await btn("Reload server version").waitFor();
