@@ -21,7 +21,7 @@ async function run(){
    if(req.url==="/_next/static/editor.js")return send("application/javascript",bundle.outputFiles[0].text);
    if(req.url==="/start")return send("text/html","start");
    if(req.url==="/offline.html")return send("text/html","fallback");
-   return send("text/html",'<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script src="/_next/static/editor.js"></script>');
+   return send("text/html",'<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script>window.process={env:{NODE_ENV:"production"}}</script><script src="/_next/static/editor.js"></script>');
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+server.address().port;
