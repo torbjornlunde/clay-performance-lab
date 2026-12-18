@@ -1,0 +1,67 @@
+const http=require('node:http'),assert=require('node:assert/strict'),pw=require('playwright-core'),next=require("next");
+const base="http://127.0.0.1:4118", id="123e4567-e89b-42d3-a456-426614174000",owner="123e4567-e89b-42d3-a456-426614174001";
+const user={id:owner,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated",app_metadata:{},user_metadata:{}};
+const session={user,access_token:"local-fixture",token_type:"bearer",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,refresh_token:"fixture"};
+let kind="training", writes=0;
+const api=http.createServer((req,res)=>{
+ const u=new URL(req.url,base),table=u.pathname.split('/').pop();
+ res.setHeader("Access-Control-Allow-Origin",base);
+ res.setHeader("Access-Control-Allow-Headers",req.headers["access-control-request-headers"]||"*");
+ res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS,PATCH,DELETE,HEAD");
+ if(req.method==="OPTIONS"){res.writeHead(204);res.end();return}
+ const obj=/vnd.pgrst.object/.test(req.headers.accept||"");
+ const single=data=>obj?data:[data];
+ const sheet={id,title:"Fixture sheet",discipline:"Leirduesti",owner_user_id:owner,session_date:"2026-12-18",session_type:kind,number_of_posts:1,targets_per_post:10,total_targets:10,competition_status:kind==="competition"?"live":null,updated_at:"2026-12-18T07:00:00Z",training_score_sheet_shooters:[{count:1}],training_score_sheet_target_results:[{count:0}]};
+ let data=[];
+ if(table==="user")data=user;
+ if(table==="user_access_profiles")data=single({user_id:owner,access_status:"approved",system_role:"user",full_name:"Fixture Example"});
+ if(table==="shooter_profiles")data=single({user_id:owner,first_name:"Fixture",last_name:"Example",country:"NO",my_disciplines:["Leirduesti"]});
+ if(table==="training_score_sheets")data=single(sheet);
+ if(table==="training_score_sheet_shooters")data=[{id:"s",score_sheet_id:id,shooter_name:"Example",display_order:1,total_score:4}];
+ if(table==="training_score_sheet_scores")data=[{score_sheet_id:id,shooter_id:"s",post_number:1,score:4}];
+ if(table.startsWith("training_score_sheet")&&req.method!=="GET")writes++;
+ res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));
+});
+async function main(){
+ await new Promise(ok=>api.listen(4119,'127.0.0.1',ok));
+ const app=next({dev:false,hostname:'127.0.0.1',port:4118});await app.prepare();
+ const handle=app.getRequestHandler();
+ const server=http.createServer((q,r)=>handle(q,r));await new Promise(ok=>server.listen(4118,'127.0.0.1',ok));
+ const chrome=(await import(require('node:url').pathToFileURL(require.resolve('@sparticuz/chromium')).href)).default;
+ const browser=await pw.chromium.launch({args:chrome.args,executablePath:await chrome.executablePath(),headless:true});
+ const p=await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true});
+ p.setDefaultTimeout(12000);
+ p.on("pageerror",e=>console.log("browser error",e.message.slice(0,120)));
+ p.on("requestfailed",r=>{if(r.resourceType()==="script"||r.resourceType()==="stylesheet")console.log("missing asset",new URL(r.url()).pathname)});
+ await p.addInitScript(({session})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify(session))},{session});
+ try{
+ for(kind of ["training","competition"]){
+ const path='/'+kind+'-score-sheets',target=path+"/"+id;
+ await p.goto(base+path);
+ await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+ const button=kind==="training"?p.getByRole("button",{name:"Open / edit",exact:true}).first():p.locator('a[href="'+target+'"]');
+ await button.waitFor();
+ await p.evaluate(()=>window.viaList=true);
+ await button.tap();
+ await p.waitForURL(base+target);
+ await p.waitForFunction(()=>document.querySelector('input[data-score-index]')?.value==="4");
+ const key=await p.evaluate(({kind,id})=>Object.keys(localStorage).find(k=>k.includes("draft")&&k.includes(id)&&k.includes(kind)),{kind,id});
+ assert(key,"missing local score");
+ await p.waitForTimeout(1500);
+ const details=await p.evaluate(async target=>({soft:!!window.viaList,cache:!!(await caches.match(target)),marker:!!sessionStorage.getItem("cpl:offline-sheet:v1"),width:document.documentElement.scrollWidth-innerWidth}),target);
+ console.log("BEFORE RELOAD",kind,JSON.stringify(details));
+ assert(details.marker);
+ await p.context().setOffline(true);
+ await p.reload({waitUntil:"domcontentloaded"});
+ await p.waitForFunction(()=>document.querySelector("input[data-score-index]")?.value==="4"||document.body.innerText.includes("offline"),null,{timeout:8500}).catch(()=>{});
+ console.log("AFTER RELOAD",kind,await p.evaluate(()=>[navigator.onLine,document.querySelector("input[data-score-index]")?.value,document.body.innerText.slice(0,94)]));
+ assert.equal(await p.evaluate(()=>document.querySelector("input[data-score-index]")?.value),"4");
+ await p.context().setOffline(false);
+ await p.waitForFunction(()=>document.body.innerText.includes("All changes synced"));
+ assert.equal(writes,0);
+ console.log("PASS",kind);
+ }
+ }catch(e){console.log("FAILED",new URL(p.url()).pathname,await p.evaluate(()=>document.body.innerText.slice(0,210)).catch(()=>"unavailable"));throw e}
+ finally{await browser.close();server.close();api.close();await app.close()}
+}
+main().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})
