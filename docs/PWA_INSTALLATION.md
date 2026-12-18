@@ -27,4 +27,8 @@ On supported Android browsers, the Settings page can show an **Install app** act
 
 ## Offline limitations
 
-The service worker caches only a small set of static PWA assets and the offline fallback page. It does not cache authenticated API responses, Supabase requests, AI API routes, or dynamic user-specific pages. Broader offline synchronization for live logging remains a separate roadmap item.
+A full online navigation to an existing Training or Competition score sheet can cache its page shell and static assets. An in-app transition alone might not cache the document. New sheets, data API calls, Supabase responses and AI routes are excluded from this cache.
+
+After an approved profile check, the last eligible sheet can reopen offline in the same tab with its matching local draft and the same unexpired session. A different account, refreshed credentials, blocked storage, or a missing shell may require a connection. Treat this as recovery for a previously loaded sheet. Opening the app from scratch offline is outside this guarantee.
+
+Scores stay on the device while access is checked again. Reconnect and verify that the sheet reports a successful sync before leaving. When the browser cannot save locally, keep the sheet open and retry.

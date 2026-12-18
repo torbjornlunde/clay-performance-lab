@@ -8,6 +8,7 @@ execFileSync(process.execPath, [
   "node_modules/typescript/bin/tsc",
   "lib/scoreSheets/kind.ts",
   "lib/scoreSheets/offlineSync.ts",
+  "lib/scoreSheets/offlineReopen.ts",
   "lib/scoreSheets/competitionLifecycle.ts",
   "--ignoreConfig",
   "--module", "NodeNext",
@@ -57,6 +58,39 @@ for (const localSaveStatus of ["conflict","local_save_failed"]) {
 assert.equal(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, online: false }), "Connect to the internet and sync this score sheet before finalizing.");
 assert.ok(lifecycle.competitionFinalizeBlockReason({ ...cleanCompetition, hasUnsyncedLocalDraft: true }), "Competition cannot finalize before local work is synced");
 
+// A successful online check is scoped to one persisted route, session and owner.
+const reopen = await import("../.score-sheet-offline-test-build/offlineReopen.js");
+function store() {
+  const values = new Map();
+  return { getItem: k=>values.get(k)??null, setItem:(k,v)=>values.set(k,v), removeItem:k=>values.delete(k) };
+}
+Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:store()});
+Object.defineProperty(globalThis,"localStorage",{configurable:true,value:store()});
+const uuid="123e4567-e89b-42d3-a456-426614174000";
+const session={user:{id:"A"},access_token:"fixture",expires_at:Math.floor(Date.now()/1000)+3600};
+for(const kind of ["training","competition"]){
+  const path="/"+kind+"-score-sheets/"+uuid;
+  const key=(kind==="training"?"training_score_sheet_draft:":"score_sheet_draft:competition:")+uuid;
+  const draft={ownerUserId:"A",version:1,sheetId:uuid,sessionType:kind,synced:false};
+  localStorage.setItem(key,JSON.stringify(draft));
+  assert.equal(await reopen.offlineOwner(path,session),null);
+  const marker=await reopen.sheetMarker(path,session);
+  assert.match(marker,/^[0-9a-f]{64}$/);
+  reopen.rememberSheet(marker);
+  assert.equal(await reopen.offlineOwner(path,session),"A");
+  for(const bad of [null,{...session,expires_at:0},{...session,access_token:"different"},{...session,user:{id:"B"}}]){
+    assert.equal(await reopen.offlineOwner(path,bad),null);
+  }
+  for(const other of ["/admin/users","/training-score-sheets/new",path+"/result",path.slice(0,-1)+"1"]){
+    assert.equal(await reopen.offlineOwner(other,session),null);
+  }
+  localStorage.setItem(key,JSON.stringify({...draft,ownerUserId:"B"}));
+  assert.equal(await reopen.offlineOwner(path,session),null);
+  localStorage.removeItem(key);
+  assert.equal(await reopen.offlineOwner(path,session),null);
+  reopen.rememberSheet(null);
+}
+
 const editor = readFileSync("app/components/scoreSheets/ScoreSheetEditor.tsx", "utf8");
 assert.match(editor, /ownerUserId:\s*owner,/, "offline snapshots are bound to the current user");
 assert.match(editor, /showCachedCopy\(cachedDraft,[\s\S]*setLocalDraftLoaded\(true\)/, "reload can hydrate the editor from the device snapshot");
@@ -69,7 +103,7 @@ assert.match(editor, /\.eq\("updated_at", lastKnownServerUpdatedAt \|\| ""\)[\s\
 for (const conflictKey of ["id", "score_sheet_id,shooter_id,post_number", "score_sheet_id,shooter_id,post_number,target_number"]) {
   assert.ok(editor.includes(`onConflict: "${conflictKey}"`), `retry upserts remain idempotent for ${conflictKey}`);
 }
-assert.match(editor, /if \(!isOnline \|\| !navigator\.onLine\)[\s\S]*Reopening is server-authoritative and requires an internet connection/, "Competition reopen is explicitly online-only");
+assert.match(editor, /if \(localOnly \|\| !isOnline \|\| !navigator\.onLine\)[\s\S]*Reopening is server-authoritative and requires an internet connection/, "Competition reopen is explicitly online-only");
 assert.match(editor, /competitionStatus,[\s\S]*competitionReopenCount/, "Competition lifecycle state survives an offline reopen");
 
 await rm(new URL("../.score-sheet-offline-test-build/", import.meta.url), { recursive: true, force: true });
