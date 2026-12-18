@@ -76,6 +76,7 @@ export function latestWhatsNewEntry(entries: readonly WhatsNewEntry[]) {
 }
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
+  { id: "v31.12.26", title: "Safer score sheet loading", bullets: ["Returning to the app as your connection comes back now starts a single refresh.", "If scores cannot be loaded and no local copy is available, tap Retry loading to reopen the sheet safely."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
   { id: "v30.12.26", title: "Easier to read Excel exports", bullets: ["The summary wraps longer explanations so you can read them alongside the totals.", "Wider timestamp columns show both the date and time, including when results were imported.", "Long notes keep their emoji and other special characters."], href: "/settings", linkLabel: "Open settings" },
   { id: "v29.12.26", title: "Compare scores before discarding local work", bullets: ["If a connection drops during conflict review, your local scores stay on screen for review. Reload the server version to try again.", "Check the saved scores and confirm before discarding your local changes."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
   { id: "v28.12.26", title: "More reliable score sheet loading", bullets: ["When your phone runs out of space for cached pages, a successful online load still opens the current score sheet.", "If neither a connection nor a cached page is available, the app tells you to reconnect."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
