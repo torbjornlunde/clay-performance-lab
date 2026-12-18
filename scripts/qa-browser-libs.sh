@@ -1,0 +1,1 @@
+mkdir -p /tmp/al2023 && node -e "const fs=require('fs');fs.createReadStream('/tmp/cplbrowser/node_modules/@sparticuz/chromium/bin/al2023.tar.br').pipe(require('zlib').createBrotliDecompress()).pipe(process.stdout)" | tar -xf - -C /tmp/al2023
