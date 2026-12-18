@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { canManageBetaAccess, type UserAccessProfile } from "@/lib/access";
 import { isShooterProfileComplete, type ShooterProfile } from "@/lib/profile";
+import { offlineOwner, persistedSheet, rememberSheet, sheetMarker } from "@/lib/scoreSheets/offlineReopen";
+import { OfflineSheetOwner } from "./scoreSheets/ScoreSheetAccount";
 import { supabase } from "@/lib/supabase/client";
 
 const ONBOARDING_PROFILE_PATH = "/onboarding/profile";
@@ -24,11 +26,22 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [ready, setReady] = useState(isPublicPath(pathname));
 
+  const [local, setLocal] = useState<{ path: string; owner: string } | null>(null);
+  const [interrupted, setInterrupted] = useState(false);
+  const [retry, setRetry] = useState(0);
+
   useEffect(() => {
     let active = true;
     const currentPath = pathname;
+    const sheet = persistedSheet(currentPath);
+    let checking = false;
+    let waiting = false;
+    let reopened = false;
+    setLocal(null);
+    setInterrupted(false);
 
     if (isPublicPath(currentPath)) {
+      rememberSheet(null);
       setReady(true);
       return () => {
         active = false;
@@ -36,8 +49,25 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
     }
 
     async function checkProfile() {
-      setReady(false);
+      if (!reopened) setReady(false);
+      if (sheet && !navigator.onLine) {
+        const { data } = await supabase.auth.getSession();
+        const owner = await offlineOwner(currentPath, data.session);
+        if (!active) return;
+        if (!navigator.onLine) {
+          waiting = true;
+          if (owner) {
+            reopened = true;
+            setLocal({ path: currentPath, owner });
+            setReady(true);
+          } else {
+            setInterrupted(true);
+          }
+          return;
+        }
+      }
 
+      rememberSheet(null);
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (!active) return;
 
@@ -135,17 +165,54 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
         return;
       }
 
+      if (sheet) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          const marker = data.session?.user.id === userData.user.id ? await sheetMarker(currentPath, data.session) : null;
+          if (!active) return;
+          rememberSheet(marker);
+        } catch { /* An unavailable marker must not block verified online use. */ }
+      }
+      if (!active) return;
+      setLocal(null);
       setReady(true);
     }
 
-    checkProfile();
+    async function verify() {
+      if (checking || !active) return;
+      checking = true;
+      waiting = false;
+      setInterrupted(false);
+      try {
+        await checkProfile();
+      } catch {
+        if (active) {
+          setReady(false);
+          setInterrupted(true);
+          waiting = true;
+        }
+      } finally {
+        checking = false;
+      }
+    }
+    const reconnect = () => { if (waiting) void verify(); };
+    window.addEventListener("online", reconnect);
+    void verify();
 
     return () => {
       active = false;
+      window.removeEventListener("online", reconnect);
     };
-  }, [pathname, router]);
+  }, [pathname, router, retry]);
 
-  if (!ready && !isPublicPath(pathname)) {
+  if (interrupted && !isPublicPath(pathname)) {
+    return <main><div className="card">
+      <p role="alert">Reconnect to verify your account and open this page.</p>
+      <button type="button" onClick={() => setRetry(value => value + 1)}>Try again</button>
+    </div></main>;
+  }
+
+  if ((!ready || (local && local.path !== pathname)) && !isPublicPath(pathname)) {
     return (
       <main>
         <div className="card">
@@ -155,5 +222,5 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
     );
   }
 
-  return <>{children}</>;
+  return <OfflineSheetOwner.Provider value={local?.owner ?? null}>{children}</OfflineSheetOwner.Provider>;
 }
