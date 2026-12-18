@@ -76,6 +76,7 @@ export function latestWhatsNewEntry(entries: readonly WhatsNewEntry[]) {
 }
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
+  { id: "v33.12.26", title: "Prepare a score sheet from the list", bullets: ["Opening a saved training or competition sheet online now prepares its page for offline reload in the background.", "Keep the same tab and stay signed in. Reloading still needs a local copy of your scores and space on the device."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
   { id: "v32.12.26", title: "Reopen a cached score sheet offline", bullets: ["If your connection drops, a cached score sheet can reopen in the same tab while your sign-in is still valid.", "Your account is checked again before local work can sync."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
   { id: "v31.12.26", title: "Safer score sheet loading", bullets: ["Returning to the app as your connection comes back now starts a single refresh.", "If scores cannot be loaded and no local copy is available, tap Retry loading to reopen the sheet safely."], href: "/training-score-sheets", linkLabel: "Open Training Score Sheets" },
   { id: "v30.12.26", title: "Easier to read Excel exports", bullets: ["The summary wraps longer explanations so you can read them alongside the totals.", "Wider timestamp columns show both the date and time, including when results were imported.", "Long notes keep their emoji and other special characters."], href: "/settings", linkLabel: "Open settings" },

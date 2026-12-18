@@ -172,6 +172,15 @@ export default function ProfileGate({ children }: { children: React.ReactNode })
           const marker = data.session?.user.id === userData.user.id ? await sheetMarker(currentPath, data.session) : null;
           if (!active) return;
           rememberSheet(marker);
+          if (marker && navigator.serviceWorker && navigator.onLine) {
+            // Next.js client navigation skips the service worker's document handler.
+            // Never wait for installation or caching before showing the scores.
+            void navigator.serviceWorker.ready.then(registration => {
+              if (active && navigator.onLine) {
+                registration.active?.postMessage({ type: "prepare-score-sheet", path: currentPath });
+              }
+            }).catch(() => {});
+          }
         } catch { /* An unavailable marker must not block verified online use. */ }
       }
       if (!active) return;
