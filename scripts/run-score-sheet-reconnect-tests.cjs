@@ -37,7 +37,7 @@ const supabase={
       },
       async maybeSingle(){
         if(table==="shooter_profiles")return {data:null};
-        if(updateCount===3)return {data:null}; // optimistic revision mismatch
+        if(updateCount>=3)return {data:null}; // optimistic revision mismatch
         if(updateCount===1)await new Promise(resolve=>{unlock=resolve});
         return {data:{id:sheetId,updated_at:'rev'+updateCount}};
       },
@@ -154,6 +154,15 @@ localStorage.setItem(key,JSON.stringify(seed));
   assert.equal(draft().ownerUserId,"A");
   await act(async()=>{account="A";authListener("SIGNED_IN",{user:user()})});
   assert.match(document.body.textContent,/Isolated fixture/);
+  await reconnect();
+  await click("Review conflict");
+  window.confirm=()=>true;
+  await click("Keep server version");
+  assert.ok(!document.querySelector(".recoveryPromptCard"));
+  assert.equal(draft().shooters[0].scores[0],4);
+  assert.equal(draft().synced,true);
+  assert.equal(draft().baseServerUpdatedAt,"rev4");
+  assert.ok(!document.querySelector("input[data-score-index]").closest("[inert]"));
   await act(async()=>authListener("SIGNED_OUT",null));
   assert.doesNotMatch(document.body.textContent,/Isolated fixture/);
   console.log("React editor recovered the latest draft, kept in-flight edits and isolated accounts.");
